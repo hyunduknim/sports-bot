@@ -1716,63 +1716,106 @@ def process_domestic_if_due(now_kst: datetime.datetime, chat_id: str) -> None:
 
 
 
+def _clean_jina_markdown(raw_text: str) -> str:
+    if not raw_text:
+        return ""
+    # Remove markdown images ![alt](url)
+    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
+    # Unwrap markdown links [label](url) -> label
+    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
+    # Strip remaining raw URLs so https:// never interferes with ':' matching
+    txt = re.sub(r"https?://\S+", " ", txt)
+    txt = txt.replace("\r", "\n")
+    return txt
+
+
 def _parse_wisetoto_all_upcoming(raw_text: str) -> tuple[str, list]:
     if not raw_text:
         return "", []
-    m_rd = re.search(r"프로토\s*승부식\s*\d{4}년도\s*(\d+)회차", raw_text)
+    cleaned = _clean_jina_markdown(raw_text)
+    m_rd = re.search(r"프로토\s*승부식\s*\d{4}년도\s*(\d+)회차", cleaned)
     round_str = f"{m_rd.group(1)}회차" if m_rd else ""
 
-    normalized = raw_text.replace("\r", "\n")
     entry_re = re.compile(r"(\d{4})\s+(\d{2}\.\d{2})\([^)]+\)\s*(\d{2}:\d{2})\s+([^\n]+)")
-    hits = list(entry_re.finditer(normalized))
+    hits = list(entry_re.finditer(cleaned))
     matches_map = {}
 
     for i, m in enumerate(hits):
-        start_i = m.start()
-        end_i = hits[i + 1].start() if i + 1 < len(hits) else len(normalized)
-        block = normalized[start_i : min(end_i, start_i + 340)]
-        if "SUM" in block or "승⑤패" in block:
-            continue
-        if "경기전" not in block:
-            continue
-
         no, mmdd, hhmm, rest = m.group(1), m.group(2), m.group(3), m.group(4).strip()
         league = rest.split()[0] if rest.split() else "기타"
         if "NHL" in league.upper() or "하키" in league:
             continue
-        nums = [float(x) for x in re.findall(r"\b([1-9]\d?\.\d{2})[↑↓]?", block)]
-        if len(nums) < 2:
+
+        body_start = m.end()
+        body_end = hits[i + 1].start() if i + 1 < len(hits) else len(cleaned)
+        body = cleaned[body_start : min(body_end, body_start + 360)]
+
+        if "SUM" in body or "승⑤패" in body or "SUM" in rest or "승⑤패" in rest:
+            continue
+        if "경기전" not in body:
             continue
 
+        # Parse prefix (H / U) and line from body or rest
         prefix, line = "", ""
-        h_m = re.search(r"H\s*([+-]?\d+\.\d)", block)
-        u_m = re.search(r"U\s*(\d+\.\d)", block)
+        h_m = re.search(r"H\s*([+-]?\d+\.\d)", body)
+        u_m = re.search(r"U\s*(\d+\.\d)", body)
         if h_m:
             prefix, line = "H", h_m.group(1)
         elif u_m:
             prefix, line = "U", u_m.group(1)
 
-        tm = re.search(r"([가-힣A-Za-z0-9\s]+?)(?:H\s*[+-]?\d+\.\d|U\s*\d+\.\d)?\s*:\s*([가-힣A-Za-z0-9]+)", block)
-        home, away = "홈팀", "원정팀"
-        if tm:
-            left = tm.group(1)
-            left = left.replace(no, "").replace(league, "")
-            left = re.sub(r"\d{2}\.\d{2}\([^)]+\)\s*\d{2}:\d{2}", "", left).strip()
-            home = left.splitlines()[-1].strip().rstrip("HU").strip() or "홈팀"
-            away = tm.group(2).strip()
+        # Extract Home : Away from the first line in body containing ':'
+        home, away = "", ""
+        for ln in body.splitlines():
+            ln_s = ln.strip()
+            if ":" in ln_s and not re.match(r"^\d{2}:\d{2}$", ln_s):
+                parts = ln_s.split(":", 1)
+                left_t = parts[0].strip()
+                right_t = parts[1].strip()
+                # Strip H -1.0 / U 3.5 / trailing H or U from left_t
+                left_t = re.sub(r"[HU]\s*[+-]?\d+\.\d.*$", "", left_t).strip()
+                left_t = re.sub(r"\s+[HU]$", "", left_t).strip()
+                if left_t.endswith("H") or left_t.endswith("U"):
+                    if prefix in ("H", "U") and left_t.endswith(prefix):
+                        left_t = left_t[:-1].strip()
+                # Strip any trailing status/odds from right_t
+                right_t = re.split(r"\s+(?:승|무|패|경기전|\d+\.\d{2})", right_t)[0].strip()
+                if left_t and right_t:
+                    home, away = left_t, right_t
+                    break
+        if not home or not away:
+            continue
 
-        if prefix == "U":
-            options = [{"side": "언더", "odds": nums[0]}, {"side": "오버", "odds": nums[1]}]
-        elif len(nums) >= 3:
-            options = [{"side": "승", "odds": nums[0]}, {"side": "무", "odds": nums[1]}, {"side": "패", "odds": nums[2]}]
+        # Extract exact Betman odds by explicit 승 / 무 / 패 labels first (mobile mw.wisetoto.com format)
+        m_w = re.search(r"승\s+([1-9]\d?\.\d{2})[↑↓]?", body)
+        m_d = re.search(r"무\s+([1-9]\d?\.\d{2})[↑↓]?", body)
+        m_l = re.search(r"패\s+([1-9]\d?\.\d{2})[↑↓]?", body)
+
+        options = []
+        if m_w and m_l:
+            w_odd = float(m_w.group(1))
+            l_odd = float(m_l.group(1))
+            if prefix == "U":
+                options = [{"side": "언더", "odds": w_odd}, {"side": "오버", "odds": l_odd}]
+            elif m_d:
+                options = [{"side": "승", "odds": w_odd}, {"side": "무", "odds": float(m_d.group(1))}, {"side": "패", "odds": l_odd}]
+            else:
+                options = [{"side": "승", "odds": w_odd}, {"side": "패", "odds": l_odd}]
         else:
-            options = [{"side": "승", "odds": nums[0]}, {"side": "패", "odds": nums[1]}]
+            # Fallback for desktop table rows without 승/무/패 labels
+            nums = [float(x) for x in re.findall(r"(?<![\d.])([1-9]\d?\.\d{2})[↑↓]?(?![\d.])", body)]
+            if len(nums) < 2:
+                continue
+            if prefix == "U":
+                options = [{"side": "언더", "odds": nums[0]}, {"side": "오버", "odds": nums[1]}]
+            elif len(nums) >= 3:
+                options = [{"side": "승", "odds": nums[0]}, {"side": "무", "odds": nums[1]}, {"side": "패", "odds": nums[2]}]
+            else:
+                options = [{"side": "승", "odds": nums[0]}, {"side": "패", "odds": nums[1]}]
 
         u_lg = league.upper()
         if "NBA" in u_lg:
             cat = "nba"
-        elif "NHL" in u_lg or "하키" in u_lg:
-            cat = "nhl"
         elif "남농" in u_lg or "FIBA" in u_lg:
             cat = "fiba"
         elif any(k in u_lg for k in ("KBL", "WKBL", "KOVO", "K리그", "V리그")):
@@ -1792,7 +1835,6 @@ def _parse_wisetoto_all_upcoming(raw_text: str) -> tuple[str, list]:
                 "away": away,
                 "markets": [],
             }
-        # Avoid duplicate market numbers
         if not any(mk["no"] == no for mk in matches_map[key]["markets"]):
             matches_map[key]["markets"].append(
                 {
@@ -1810,33 +1852,33 @@ def _parse_wisetoto_all_upcoming(raw_text: str) -> tuple[str, list]:
 def _parse_wisetoto_results(raw_text: str) -> dict:
     if not raw_text:
         return {}
-    normalized = raw_text.replace("\r", "\n")
+    cleaned = _clean_jina_markdown(raw_text)
     entry_re = re.compile(r"(\d{4})\s+(\d{2}\.\d{2})\([^)]+\)\s*(\d{2}:\d{2})\s+([^\n]+)")
-    hits = list(entry_re.finditer(normalized))
+    hits = list(entry_re.finditer(cleaned))
     results = {}
     for i, m in enumerate(hits):
-        start_i = m.start()
-        end_i = hits[i + 1].start() if i + 1 < len(hits) else len(normalized)
-        block = normalized[start_i : min(end_i, start_i + 340)]
-        if "경기전" in block or "SUM" in block or "승⑤패" in block:
-            continue
         no = m.group(1)
+        body_start = m.end()
+        body_end = hits[i + 1].start() if i + 1 < len(hits) else len(cleaned)
+        body = cleaned[body_start : min(body_end, body_start + 360)]
+        if "경기전" in body or "SUM" in body or "승⑤패" in body:
+            continue
         outcome = ""
-        if "적특" in block or "취소" in block:
+        if "적특" in body or "취소" in body:
             outcome = "적특"
-        elif "언 더" in block or "언더" in block:
+        elif "언 더" in body or "언더" in body:
             outcome = "언더"
-        elif "오 버" in block or "오버" in block:
+        elif "오 버" in body or "오버" in body:
             outcome = "오버"
-        elif "홈 승" in block or "핸디승" in block:
+        elif "홈 승" in body or "핸디승" in body:
             outcome = "승"
-        elif "무승부" in block or "핸디무" in block:
+        elif "무승부" in body or "핸디무" in body:
             outcome = "무"
-        elif "홈 패" in block or "핸디패" in block:
+        elif "홈 패" in body or "핸디패" in body:
             outcome = "패"
         if not outcome:
             continue
-        sc_m = re.search(r"(\d+\.?\d*\s*:\s*\d+\.?\d*)", block)
+        sc_m = re.search(r"(\d+\.?\d*\s*:\s*\d+\.?\d*)", body)
         score = sc_m.group(1).replace(" ", "") if sc_m else ""
         results[no] = {"outcome": outcome, "score": score}
     return results
