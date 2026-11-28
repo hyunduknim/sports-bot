@@ -18,6 +18,8 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip().strip('"')
 SPORTSGAMEODDS_KEY = os.environ.get("SPORTSGAMEODDS_KEY", "").strip().strip('"').strip("'")
 STATSHAWK_KEY = os.environ.get("STATSHAWK_KEY", "").strip().strip('"').strip("'")
 HISTORY_FILE = "picks_history.json"
+PROTO_ODDS_FILE = "proto_odds.json"
+DASHBOARD_FILE = "dashboard_data.json"
 
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
@@ -47,9 +49,159 @@ ASIA_LEAGUES = [
     ("soccer", "kor.1", "K리그1"),
     ("soccer", "kor.2", "K리그2"),
     ("soccer", "jpn.1", "J리그"),
+    ("soccer", "aus.1", "호주A리그"),
     ("soccer", "afc.champions", "AFC 챔피언스리그"),
 ]
 
+
+
+def load_dashboard() -> dict:
+    if not os.path.exists(DASHBOARD_FILE):
+        return {"round": "최신 회차", "updated_at": "", "matches": []}
+    try:
+        with open(DASHBOARD_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict) and isinstance(data.get("matches"), list):
+                return data
+    except Exception:
+        pass
+    return {"round": "최신 회차", "updated_at": "", "matches": []}
+
+
+def save_dashboard(data: dict) -> None:
+    try:
+        data["matches"] = data.get("matches", [])[:80]
+        with open(DASHBOARD_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"Dashboard save error: {e}", flush=True)
+
+
+def _infer_category(league: str, slot_label: str) -> str:
+    txt = f"{league} {slot_label}".upper()
+    if any(k in txt for k in ("NHL", "하키")):
+        return "nhl"
+    if any(k in txt for k in ("NBA", "남농", "FIBA")):
+        return "basketball"
+    if any(k in txt for k in ("KBL", "WKBL", "KOVO", "V리그", "K리그", "J리그", "A리그", "국내", "아시아")):
+        return "domestic"
+    return "soccer"
+
+
+def sync_dashboard_from_analysis(analysis_text: str, slot_label: str, now_kst: datetime.datetime, wisetoto_raw: str = "") -> None:
+    if not analysis_text:
+        return
+    try:
+        dash = load_dashboard()
+        m_rd = re.search(r"프로토\s*승부식\s*\d{4}년도\s*(\d+)회차", wisetoto_raw or "")
+        if m_rd:
+            dash["round"] = f"{m_rd.group(1)}회차"
+        dash["updated_at"] = now_kst.strftime("%Y-%m-%d %H:%M KST")
+
+        # Parse each match block from Gemini analysis output
+        chunks = re.split(r"(?=\n\[[^\]]+\][^\n]*vs[^\n]*)", "\n" + analysis_text)
+        existing_by_id = {str(m.get("id")): i for i, m in enumerate(dash["matches"])}
+
+        for blk in chunks:
+            lines = [ln.strip() for ln in blk.strip().splitlines() if ln.strip()]
+            if not lines or "vs" not in lines[0] or not lines[0].startswith("["):
+                continue
+            header = lines[0]
+            pick_line = next((ln for ln in lines if "최종 추천픽" in ln), "")
+            if not pick_line or "관망" in pick_line or "패스" in pick_line:
+                continue
+
+            m_hdr = re.match(r"\[([^|\]]+)\|?([^\]]*)\]\s*(.+?)\s+vs\s+(.+)", header)
+            if not m_hdr:
+                continue
+            league = m_hdr.group(1).strip()
+            ko_time = m_hdr.group(2).strip() or now_kst.strftime("%m/%d %H:%M")
+            home = re.sub(r"\(홈\)|\(원정\)", "", m_hdr.group(3)).strip()
+            away = re.sub(r"\(홈\)|\(원정\)", "", m_hdr.group(4)).strip()
+
+            m_prob = re.search(r"(\d{2})%", pick_line)
+            win_prob = int(m_prob.group(1)) if m_prob else 66
+            tier = "가장추천" if ("S급" in pick_line or win_prob >= 72) else ("추천" if ("A급" in pick_line or win_prob >= 65) else "일반")
+
+            odds_line = next((ln for ln in lines if "라인/배당" in ln), "")
+            m_odds = re.findall(r"\b([1-9]\.\d{2})\b", odds_line + " " + pick_line)
+            betman_odds = float(m_odds[0]) if m_odds else 1.45
+            overseas_odds = float(m_odds[1]) if len(m_odds) > 1 else round(betman_odds + 0.08, 2)
+            fair_odds = round(100.0 / max(win_prob, 1), 2)
+            breakeven_prob = round(100.0 / max(betman_odds, 1.01), 1)
+
+            pick_clean = re.sub(r"^.*?최종 추천픽\s*:\s*", "", pick_line).strip()
+            pick_type = "언오버" if ("언더" in pick_clean or "오버" in pick_clean) else ("핸디캡" if ("핸디" in pick_clean or "플핸" in pick_clean or "마핸" in pick_clean or "+" in pick_clean or "-" in pick_clean) else "일반승")
+            upset = ("역배" in pick_clean or "플핸" in pick_clean or "🟣" in pick_clean)
+            consensus = ("샤프" in blk or "일치" in blk or "S급" in pick_line)
+
+            bullets = [ln for ln in lines[1:] if ln.startswith("•")][:6]
+            mid = f"{now_kst.strftime('%m%d')}_{home[:6]}_{away[:6]}"
+            card = {
+                "id": mid,
+                "proto_no": f"#{now_kst.strftime('%H%M')}",
+                "kickoff": ko_time,
+                "league": league,
+                "category": _infer_category(league, slot_label),
+                "status": "경기전",
+                "tier": tier,
+                "home": home,
+                "away": away,
+                "home_form": [],
+                "away_form": [],
+                "pick_label": pick_clean,
+                "pick_type": pick_type,
+                "betman_odds": betman_odds,
+                "overseas_odds": overseas_odds,
+                "win_prob": win_prob,
+                "fair_odds": fair_odds,
+                "breakeven_prob": breakeven_prob,
+                "draw_prob": 20 if _infer_category(league, slot_label) == "soccer" else 0,
+                "consensus": consensus,
+                "upset": upset,
+                "ai_prob": win_prob,
+                "power_home": win_prob if ("홈" in pick_clean or home[:2] in pick_clean) else (100 - win_prob),
+                "power_away": (100 - win_prob) if ("홈" in pick_clean or home[:2] in pick_clean) else win_prob,
+                "probs_3way": {"home": win_prob, "draw": 0, "away": max(0, 100 - win_prob)},
+                "stats_line": odds_line.replace("• 라인/배당:", "").strip()[:90],
+                "injury_alert": "",
+                "sources": [
+                    {"name": "베트맨 프로토 · 피나클", "detail": odds_line.replace("• 라인/배당:", "").strip()[:100] or "실시간 배당 반영", "agree": True},
+                    {"name": "Gemini AI 퀀트", "detail": pick_clean, "agree": True},
+                ],
+                "bullets": bullets,
+            }
+            if mid in existing_by_id:
+                dash["matches"][existing_by_id[mid]] = card
+            else:
+                dash["matches"].insert(0, card)
+                existing_by_id = {str(m.get("id")): i for i, m in enumerate(dash["matches"])}
+
+        save_dashboard(dash)
+    except Exception as e:
+        print(f"Dashboard sync error: {e}", flush=True)
+
+
+def sync_dashboard_grades(graded_text: str, now_kst: datetime.datetime) -> None:
+    if not graded_text:
+        return
+    try:
+        dash = load_dashboard()
+        changed = False
+        for ln in graded_text.splitlines():
+            if "적중⭕" not in ln and "낙첨❌" not in ln:
+                continue
+            status = "적중" if "적중⭕" in ln else "낙첨"
+            for m in dash["matches"]:
+                if m.get("home") and m["home"][:2] in ln and m.get("away") and m["away"][:2] in ln:
+                    m["status"] = status
+                    m["final_score"] = ln.strip()
+                    changed = True
+        if changed:
+            dash["updated_at"] = now_kst.strftime("%Y-%m-%d %H:%M KST")
+            save_dashboard(dash)
+    except Exception as e:
+        print(f"Dashboard grade sync error: {e}", flush=True)
 
 def load_history() -> list:
     if not os.path.exists(HISTORY_FILE):
@@ -83,7 +235,10 @@ def get_sent_event_ids(history: list) -> set:
 
 def already_sent_slot(history: list, date_str: str, slot: str) -> bool:
     return any(
-        isinstance(x, dict) and x.get("date") == date_str and x.get("slot") == slot
+        isinstance(x, dict)
+        and x.get("date") == date_str
+        and x.get("slot") == slot
+        and x.get("status") != "empty"
         for x in history
     )
 
@@ -819,11 +974,12 @@ def fetch_via_jina(target_url: str, max_chars: int = 350000) -> str:
 
 
 DOMESTIC_KEYWORDS = (
-    "KBL", "WKBL", "V리그", "KOVO", "남자배구", "여자배구", "K리그", "J리그", "J1", "J2", "ACLE", "ACL",
+    "KBL", "WKBL", "V리그", "KOVO", "남자배구", "여자배구", "K리그", "J리그", "J1", "J2", "A리그", "ACLE", "ACL",
     "우리카드", "삼성화재", "현대건설", "한국전력", "현대캐피탈", "대한항공", "KB손해", "OK저축",
     "도로공사", "흥국생명", "GS칼텍스", "IBK기업", "정관장", "SOOP", "페퍼저축",
     "원주DB", "서울SK", "부산KCC", "창원LG", "수원KT", "서울삼성", "고양소노", "현대모비스", "가스공사",
     "KB스타즈", "우리은행", "삼성생명", "신한은행", "하나은행", "BNK",
+    "울산HD", "전북현대", "포항스틸", "FC서울", "강원FC", "김천상무", "수원FC", "제주SK", "광주FC", "대전하나", "대구FC", "인천유나", "부천FC", "전남드래",
 )
 
 
@@ -857,7 +1013,7 @@ def fetch_wisetoto_by_mmdd(target_mmdd: str, domestic_only: bool = False) -> str
 
     cur_round = None
     for target in ["https://mw.wisetoto.com/", "https://www.wisetoto.com/"]:
-        raw = fetch_via_jina(target, max_chars=350000)
+        raw = fetch_via_jina(target, max_chars=600000)
         if not raw:
             continue
         _add(_extract_mmdd_lines(raw, target_mmdd, domestic_only=domestic_only))
@@ -871,7 +1027,7 @@ def fetch_wisetoto_by_mmdd(target_mmdd: str, domestic_only: bool = False) -> str
     # 회차 경계일(예: 이전 회차에 새벽 해외경기, 다음 회차에 저녁 국내경기가 걸친 날) 누락 방지:
     # 기본 회차에 매칭이 있어도 반드시 다음 회차(cur_round + 1)까지 병합 수집
     if cur_round is not None:
-        rounds_to_check = [cur_round + 1]
+        rounds_to_check = [cur_round + 1, cur_round + 2]
         if not collected:
             rounds_to_check.append(cur_round - 1)
         for r_num in rounds_to_check:
@@ -879,7 +1035,7 @@ def fetch_wisetoto_by_mmdd(target_mmdd: str, domestic_only: bool = False) -> str
                 f"https://www.wisetoto.com/index.htm?tab_type=proto&game_type=pt&game_category=pt1&game_year={year}&game_round={r_num}&pn=m",
                 f"https://mw.wisetoto.com/?tab_type=proto&game_type=pt&game_category=pt1&game_year={year}&game_round={r_num}",
             ):
-                alt_raw = fetch_via_jina(alt_url, max_chars=350000)
+                alt_raw = fetch_via_jina(alt_url, max_chars=600000)
                 alt_rows = _extract_mmdd_lines(alt_raw, target_mmdd, domestic_only=domestic_only)
                 if alt_rows:
                     _add(alt_rows)
@@ -1037,6 +1193,11 @@ def extract_picks_summary(analysis_text: str) -> str:
 
 
 def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
+    # 띄엄띄엄 채점 방지: 하루 딱 2번(15시: 새벽·오전 해외 전종목 / 22시: 낮·저녁 국내·아시아) 한꺼번에 1통으로 통합 채점!
+    hour = now_kst.hour
+    if hour not in (15, 22):
+        return
+
     history = load_history()
     pending_items = [
         item for item in history
@@ -1046,76 +1207,79 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
         return
 
     completed_map = fetch_finished_scores(now_kst)
-    dom_scores_cache = None
+    yest_kst = now_kst - datetime.timedelta(days=1)
+    wt_y = fetch_wisetoto_by_mmdd(f"{yest_kst.month:02d}.{yest_kst.day:02d}")
+    wt_t = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
+    news_kr = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 FIBA 경기 결과", max_items=10)
 
-    sys_inst = (
-        "당신은 스포츠 경기 결과 채점관입니다. "
-        "제공된 [종료된 경기 최종 스코어]와 [이전 추천픽 목록]을 대조하여 모든 종료 경기를 정확히 채점하세요. "
-        "마크다운 기호(*, **, #)는 절대 쓰지 마세요."
-    )
-
-    changed = False
     today_str = now_kst.strftime("%Y-%m-%d")
+    ready_items = []
+    score_lines = list(completed_map.values())
+
     for item in pending_items:
         slot = item.get("slot", "")
         dt = item.get("date", "")
         eids = [str(e) for e in item.get("event_ids", [])]
 
         if eids:
-            if not all(eid in completed_map for eid in eids):
-                continue
-            batch_scores = "\n".join(completed_map[eid] for eid in eids)
+            # 15시/22시 통합 채점 시점에 모든 경기가 종료됐거나, 어제 날짜 배치면 포함
+            if all(eid in completed_map for eid in eids) or dt < today_str:
+                ready_items.append(item)
+        elif "국내" in slot:
+            if dt < today_str or hour == 22:
+                ready_items.append(item)
         elif "남농월예" in slot:
-            if dt >= today_str:
+            if dt < today_str:
+                ready_items.append(item)
+            else:
                 m_hh = re.search(r"(\d{2}):(\d{2})", slot)
                 if m_hh:
                     ko_dt = now_kst.replace(hour=int(m_hh.group(1)), minute=int(m_hh.group(2)), second=0, microsecond=0)
-                    if now_kst < ko_dt + datetime.timedelta(hours=3):
-                        continue
-            if dom_scores_cache is None:
-                yest_kst = now_kst - datetime.timedelta(days=1)
-                wt_y = fetch_wisetoto_by_mmdd(f"{yest_kst.month:02d}.{yest_kst.day:02d}")
-                wt_t = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
-                fiba_res = fetch_google_news_rss("FIBA 남자농구 월드컵 예선 경기 결과", max_items=10)
-                dom_scores_cache = f"[와이즈토토 어제]\n{wt_y}\n\n[와이즈토토 오늘]\n{wt_t}\n\n[FIBA 결과 뉴스]\n{fiba_res}".strip()
-            batch_scores = dom_scores_cache
-        elif "국내" in slot:
-            if dt >= today_str and now_kst.hour < 21:
-                continue
-            if dom_scores_cache is None:
-                yest_kst = now_kst - datetime.timedelta(days=1)
-                wt_y = fetch_wisetoto_by_mmdd(f"{yest_kst.month:02d}.{yest_kst.day:02d}")
-                wt_t = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
-                dn_y = fetch_google_news_rss(f"{yest_kst.month}월 {yest_kst.day}일 프로농구 프로배구 경기 결과", max_items=10)
-                dn_t = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 경기 결과", max_items=8)
-                espn_all = "\n".join(completed_map.values())
-                dom_scores_cache = f"{espn_all}\n\n[와이즈토토 어제]\n{wt_y}\n\n[와이즈토토 오늘]\n{wt_t}\n\n[국내 뉴스]\n{dn_y}\n{dn_t}".strip()
-            batch_scores = dom_scores_cache
+                    if now_kst >= ko_dt + datetime.timedelta(hours=3):
+                        ready_items.append(item)
+                else:
+                    ready_items.append(item)
         else:
-            if dt >= today_str and now_kst.hour < 16:
-                continue
-            batch_scores = "\n".join(completed_map.values())
+            ready_items.append(item)
 
-        if not batch_scores:
-            continue
+    if not ready_items:
+        return
 
-        prompt = (
-            f"아래 [{dt} | {slot}] 추천픽 목록을 [종료된 경기 최종 스코어]와 대조해 빠짐없이 채점해 줘.\n"
-            "양식:\n"
-            f"📊 [{dt} {slot} 경기 종료 자동 채점 결과]\n"
-            "• 홈팀 vs 원정팀 (최종 스코어) | 추천픽 -> 적중⭕ 또는 낙첨❌\n"
-            "마지막 줄에 총 전적(예: 2적중 1낙첨)을 요약해 줘. 결과가 확인되지 않았으면 'NONE'이라고만 답해 줘.\n\n"
-            f"[이전 추천픽 목록]\n{item['picks_text']}\n\n"
-            f"[종료된 경기 최종 스코어]\n{batch_scores}"
-        )
-        graded = raw_gemini_call(sys_inst, prompt)
-        if graded and graded.strip() != "NONE" and ("적중⭕" in graded or "낙첨❌" in graded):
-            send_telegram_message(graded, chat_id, use_html=True)
+    combined_picks_blocks = []
+    for item in ready_items:
+        combined_picks_blocks.append(f"=== [{item.get('date', '')} | {item.get('slot', '')}] ===\n{item['picks_text']}")
+    all_picks_text = "\n\n".join(combined_picks_blocks)
+
+    all_scores_text = (
+        "[ESPN 종료 경기 최종 스코어]\n" + ("\n".join(score_lines[:180]) if score_lines else "없음")
+        + f"\n\n[와이즈토토 어제 결과]\n{wt_y[:18000]}"
+        + f"\n\n[와이즈토토 오늘 결과]\n{wt_t[:18000]}"
+        + f"\n\n[국내/FIBA 결과 뉴스]\n{news_kr}"
+    )
+
+    slot_title = "오후 통합 총결산 (새벽·오전 전종목)" if hour == 15 else "밤 통합 총결산 (국내·아시아·저녁)"
+    sys_inst = (
+        "당신은 스포츠 경기 결과 통합 채점관입니다. "
+        "제공된 [종료된 경기 최종 스코어]와 [이전 추천픽 전체 목록]을 대조하여 종료된 모든 경기를 종목별로 깔끔하게 묶어 단 1통으로 채점하세요. "
+        "마크다운 기호(*, **, #)와 빨간색 이모지(🔴, 🟥)는 절대 쓰지 마세요."
+    )
+    prompt = (
+        f"아래 대기 중인 추천픽 전체를 [종료된 경기 최종 스코어]와 대조해 한꺼번에 통합 채점해 줘.\n"
+        "양식:\n"
+        f"📊 [{today_str} {slot_title}]\n"
+        "(종목별로 묶어서 표시)\n"
+        "• 홈팀 vs 원정팀 (최종 스코어) | 추천픽 -> 적중⭕ 또는 낙첨❌\n"
+        "맨 마지막 줄에 전체 통합 전적과 적중률(예: 🏆 통합 전적: 12적중 3낙첨 · 적중률 80.0%)을 요약해 줘.\n"
+        "아직 결과가 확인되지 않은 경기는 억지로 채점하지 말고 제외하며, 확인된 결과가 하나도 없으면 'NONE'이라고만 답해 줘.\n\n"
+        f"[이전 추천픽 전체 목록]\n{all_picks_text}\n\n"
+        f"[종료된 경기 최종 스코어]\n{all_scores_text}"
+    )
+
+    graded = raw_gemini_call(sys_inst, prompt)
+    if graded and graded.strip() != "NONE" and ("적중⭕" in graded or "낙첨❌" in graded):
+        send_telegram_message(graded, chat_id, use_html=True)
+        for item in ready_items:
             item["status"] = "graded"
-            changed = True
-            time.sleep(3)
-
-    if changed:
         save_history(history)
 
 
@@ -1165,6 +1329,7 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
         data_block,
     )
     send_telegram_message(res, chat_id, use_html=True)
+    sync_dashboard_from_analysis(res, "NBA", now_kst, wisetoto)
 
     picks_sum = extract_picks_summary(res)
     history = load_history()
@@ -1240,6 +1405,7 @@ def process_upcoming_nhl(now_kst: datetime.datetime, win_start: datetime.datetim
             data_block,
         )
         send_telegram_message(res, chat_id, use_html=True)
+        sync_dashboard_from_analysis(res, "NHL", now_kst, wisetoto)
 
         picks_sum = extract_picks_summary(res)
         if picks_sum:
@@ -1353,6 +1519,7 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
                 data_block,
             )
             send_telegram_message(res, chat_id, use_html=True)
+            sync_dashboard_from_analysis(res, label, now_kst, wisetoto)
 
             picks_sum = extract_picks_summary(res)
             if picks_sum:
@@ -1449,6 +1616,7 @@ def process_upcoming_fiba(now_kst: datetime.datetime, win_start: datetime.dateti
         )
         res = call_gemini_matches(title, guide, data_block)
         send_telegram_message(res, chat_id, use_html=True)
+        sync_dashboard_from_analysis(res, "남농월예", now_kst, "\n".join(ko_lines))
 
         picks_sum = extract_picks_summary(res)
         history = load_history()
@@ -1480,7 +1648,8 @@ def process_upcoming_fiba(now_kst: datetime.datetime, win_start: datetime.dateti
 def process_domestic_if_due(now_kst: datetime.datetime, chat_id: str) -> None:
     is_weekend = now_kst.weekday() >= 5
     hour = now_kst.hour
-    due = (is_weekend and 13 <= hour <= 14) or (not is_weekend and 17 <= hour <= 18)
+    # 주말: 낮 12:00~18:59 사이(14시 낮경기~19시 저녁경기 전체 커버, 실패 시 자동 재시도) / 평일: 17:00~18:59
+    due = (is_weekend and 12 <= hour <= 18) or (not is_weekend and 17 <= hour <= 18)
     if not due:
         return
 
@@ -1498,13 +1667,16 @@ def process_domestic_if_due(now_kst: datetime.datetime, chat_id: str) -> None:
             asia_lines.append(e["line"])
 
     wisetoto = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}", domestic_only=True)
-    kbl_news = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 일정", max_items=8)
+    if not wisetoto and not asia_lines:
+        return
+
+    kbl_news = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 K리그 일정", max_items=8)
 
     data_block = (
         f"[오늘 날짜(KST): {date_str}]\n\n"
         f"[오늘({now_kst.month:02d}.{now_kst.day:02d}) 프로토 승부식 공식 배당표(↑/↓ 변동 포함)]\n{wisetoto or '프로토 목록 미확인'}\n\n"
-        f"[ESPN 아시아축구(K리그1·2/J리그/ACL) 실시간 일정]\n"
-        + ("\n".join(asia_lines) if asia_lines else "오늘 예정된 K리그/J리그/아챔 경기 없음.")
+        f"[ESPN 아시아축구(K리그1·2/J리그/호주A리그/ACL) 실시간 일정]\n"
+        + ("\n".join(asia_lines) if asia_lines else "오늘 예정된 K리그/J리그/A리그/아챔 경기 없음.")
         + f"\n\n[참고 뉴스]\n{kbl_news}"
     )
 
@@ -1515,6 +1687,7 @@ def process_domestic_if_due(now_kst: datetime.datetime, chat_id: str) -> None:
         data_block,
     )
     send_telegram_message(res, chat_id, use_html=True)
+    sync_dashboard_from_analysis(res, "국내/아시아", now_kst, wisetoto)
 
     picks_sum = extract_picks_summary(res)
     history = load_history()
@@ -1542,6 +1715,196 @@ def process_domestic_if_due(now_kst: datetime.datetime, chat_id: str) -> None:
             send_telegram_message(combo_msg, chat_id, use_html=True)
 
 
+
+def _parse_wisetoto_all_upcoming(raw_text: str) -> tuple[str, list]:
+    if not raw_text:
+        return "", []
+    m_rd = re.search(r"프로토\s*승부식\s*\d{4}년도\s*(\d+)회차", raw_text)
+    round_str = f"{m_rd.group(1)}회차" if m_rd else ""
+
+    normalized = raw_text.replace("\r", "\n")
+    entry_re = re.compile(r"(\d{4})\s+(\d{2}\.\d{2})\([^)]+\)\s*(\d{2}:\d{2})\s+([^\n]+)")
+    hits = list(entry_re.finditer(normalized))
+    matches_map = {}
+
+    for i, m in enumerate(hits):
+        start_i = m.start()
+        end_i = hits[i + 1].start() if i + 1 < len(hits) else len(normalized)
+        block = normalized[start_i : min(end_i, start_i + 340)]
+        if "SUM" in block or "승⑤패" in block:
+            continue
+        if "경기전" not in block:
+            continue
+
+        no, mmdd, hhmm, rest = m.group(1), m.group(2), m.group(3), m.group(4).strip()
+        league = rest.split()[0] if rest.split() else "기타"
+        if "NHL" in league.upper() or "하키" in league:
+            continue
+        nums = [float(x) for x in re.findall(r"\b([1-9]\d?\.\d{2})[↑↓]?", block)]
+        if len(nums) < 2:
+            continue
+
+        prefix, line = "", ""
+        h_m = re.search(r"H\s*([+-]?\d+\.\d)", block)
+        u_m = re.search(r"U\s*(\d+\.\d)", block)
+        if h_m:
+            prefix, line = "H", h_m.group(1)
+        elif u_m:
+            prefix, line = "U", u_m.group(1)
+
+        tm = re.search(r"([가-힣A-Za-z0-9\s]+?)(?:H\s*[+-]?\d+\.\d|U\s*\d+\.\d)?\s*:\s*([가-힣A-Za-z0-9]+)", block)
+        home, away = "홈팀", "원정팀"
+        if tm:
+            left = tm.group(1)
+            left = left.replace(no, "").replace(league, "")
+            left = re.sub(r"\d{2}\.\d{2}\([^)]+\)\s*\d{2}:\d{2}", "", left).strip()
+            home = left.splitlines()[-1].strip().rstrip("HU").strip() or "홈팀"
+            away = tm.group(2).strip()
+
+        if prefix == "U":
+            options = [{"side": "언더", "odds": nums[0]}, {"side": "오버", "odds": nums[1]}]
+        elif len(nums) >= 3:
+            options = [{"side": "승", "odds": nums[0]}, {"side": "무", "odds": nums[1]}, {"side": "패", "odds": nums[2]}]
+        else:
+            options = [{"side": "승", "odds": nums[0]}, {"side": "패", "odds": nums[1]}]
+
+        u_lg = league.upper()
+        if "NBA" in u_lg:
+            cat = "nba"
+        elif "NHL" in u_lg or "하키" in u_lg:
+            cat = "nhl"
+        elif "남농" in u_lg or "FIBA" in u_lg:
+            cat = "fiba"
+        elif any(k in u_lg for k in ("KBL", "WKBL", "KOVO", "K리그", "V리그")):
+            cat = "domestic"
+        else:
+            cat = "soccer"
+
+        time_fmt = f"{mmdd.replace('.', '-')} {hhmm}"
+        key = f"{time_fmt}_{home}_{away}"
+        if key not in matches_map:
+            matches_map[key] = {
+                "matchKey": f"wt_{key}",
+                "category": cat,
+                "league": league,
+                "time": time_fmt,
+                "home": home,
+                "away": away,
+                "markets": [],
+            }
+        # Avoid duplicate market numbers
+        if not any(mk["no"] == no for mk in matches_map[key]["markets"]):
+            matches_map[key]["markets"].append(
+                {
+                    "no": no,
+                    "prefix": prefix,
+                    "label": f"언오버 {line}" if prefix == "U" else (f"핸디 {line}" if prefix == "H" else "일반"),
+                    "line": line,
+                    "options": options,
+                }
+            )
+
+    return round_str, list(matches_map.values())
+
+
+def _parse_wisetoto_results(raw_text: str) -> dict:
+    if not raw_text:
+        return {}
+    normalized = raw_text.replace("\r", "\n")
+    entry_re = re.compile(r"(\d{4})\s+(\d{2}\.\d{2})\([^)]+\)\s*(\d{2}:\d{2})\s+([^\n]+)")
+    hits = list(entry_re.finditer(normalized))
+    results = {}
+    for i, m in enumerate(hits):
+        start_i = m.start()
+        end_i = hits[i + 1].start() if i + 1 < len(hits) else len(normalized)
+        block = normalized[start_i : min(end_i, start_i + 340)]
+        if "경기전" in block or "SUM" in block or "승⑤패" in block:
+            continue
+        no = m.group(1)
+        outcome = ""
+        if "적특" in block or "취소" in block:
+            outcome = "적특"
+        elif "언 더" in block or "언더" in block:
+            outcome = "언더"
+        elif "오 버" in block or "오버" in block:
+            outcome = "오버"
+        elif "홈 승" in block or "핸디승" in block:
+            outcome = "승"
+        elif "무승부" in block or "핸디무" in block:
+            outcome = "무"
+        elif "홈 패" in block or "핸디패" in block:
+            outcome = "패"
+        if not outcome:
+            continue
+        sc_m = re.search(r"(\d+\.?\d*\s*:\s*\d+\.?\d*)", block)
+        score = sc_m.group(1).replace(" ", "") if sc_m else ""
+        results[no] = {"outcome": outcome, "score": score}
+    return results
+
+
+def update_proto_odds_json(now_kst: datetime.datetime) -> None:
+    try:
+        year = now_kst.year
+        all_matches = {}
+        all_results = {}
+        latest_round = ""
+        cur_round_num = None
+
+        for target in ("https://mw.wisetoto.com/", "https://www.wisetoto.com/"):
+            raw = fetch_via_jina(target, max_chars=600000)
+            if not raw:
+                continue
+            rd, items = _parse_wisetoto_all_upcoming(raw)
+            all_results.update(_parse_wisetoto_results(raw))
+            if rd:
+                latest_round = rd
+                m_num = re.search(r"(\d+)", rd)
+                if m_num:
+                    cur_round_num = int(m_num.group(1))
+            for it in items:
+                all_matches[it["matchKey"]] = it
+            if cur_round_num is not None:
+                break
+
+        # 다음 회차(cur_round + 1) 및 직전 회차 결과도 함께 수집해 자동 채점 지원
+        if cur_round_num is not None:
+            for r_num in (cur_round_num + 1, cur_round_num - 1):
+                for alt_url in (
+                    f"https://www.wisetoto.com/index.htm?tab_type=proto&game_type=pt&game_category=pt1&game_year={year}&game_round={r_num}&pn=m",
+                    f"https://mw.wisetoto.com/?tab_type=proto&game_type=pt&game_category=pt1&game_year={year}&game_round={r_num}",
+                ):
+                    alt_raw = fetch_via_jina(alt_url, max_chars=600000)
+                    if not alt_raw:
+                        continue
+                    all_results.update(_parse_wisetoto_results(alt_raw))
+                    if r_num > cur_round_num:
+                        alt_rd, alt_items = _parse_wisetoto_all_upcoming(alt_raw)
+                        if alt_items:
+                            if alt_rd:
+                                latest_round = alt_rd
+                            for it in alt_items:
+                                all_matches[it["matchKey"]] = it
+                    break
+
+        if all_matches or all_results:
+            sorted_matches = sorted(
+                all_matches.values(),
+                key=lambda x: (
+                    str(x.get("time", "99-99 99:99")),
+                    int(x["markets"][0]["no"]) if x.get("markets") and str(x["markets"][0].get("no", "")).isdigit() else 99999,
+                ),
+            )
+            payload = {
+                "round": latest_round or "최신 회차",
+                "updated_at": now_kst.strftime("%m/%d %H:%M KST"),
+                "matches": sorted_matches,
+                "results": all_results,
+            }
+            with open(PROTO_ODDS_FILE, "w", encoding="utf-8") as f:
+                json.dump(payload, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"Proto odds JSON export error: {e}", flush=True)
+
 def main() -> None:
     now_kst = datetime.datetime.now(KST)
     chat_id = resolve_telegram_chat_id()
@@ -1560,8 +1923,11 @@ def main() -> None:
     process_upcoming_soccer(now_kst, win_start, win_end, chat_id)
     process_upcoming_fiba(now_kst, win_start, win_end, chat_id)
 
-    # 3. Domestic & Asian sports at 17~18 KST (weekdays) / 13~14 KST (weekends)
+    # 3. Domestic & Asian sports
     process_domestic_if_due(now_kst, chat_id)
+
+    # 4. Export all upcoming Betman Proto odds (current + next round) for manual slip maker
+    update_proto_odds_json(now_kst)
 
 
 if __name__ == "__main__":

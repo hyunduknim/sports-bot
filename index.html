@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>베트맨 프로토 승부식 수동 조합기</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 15% 5%, rgba(56, 189, 248, 0.10), transparent 38%),
+                  radial-gradient(circle at 85% 10%, rgba(168, 85, 247, 0.11), transparent 40%),
+                  #090d1a;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .panel-dark {
+      background: linear-gradient(155deg, rgba(19, 26, 46, 0.95), rgba(11, 15, 29, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    /* Betman Cream Paper Slip */
+    .betman-slip {
+      background: linear-gradient(180deg, #fcf8e3 0%, #f8f3d4 100%);
+      color: #1e293b;
+      border: 1px solid #e2d9a8;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      position: relative;
+      overflow: hidden;
+    }
+    .betman-row-win { background: rgba(134, 239, 172, 0.22); }
+    .betman-row-loss { background: rgba(253, 164, 175, 0.22); }
+    .betman-row-void { background: rgba(203, 213, 225, 0.28); }
+    .stamp-badge {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-12deg);
+      padding: 6px 24px;
+      border-radius: 12px;
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: 0.22em;
+      pointer-events: none;
+      z-index: 10;
+      backdrop-filter: blur(1px);
+    }
+    .stamp-win {
+      color: rgba(22, 163, 74, 0.85);
+      border: 4px solid rgba(22, 163, 74, 0.82);
+      background: rgba(240, 253, 244, 0.45);
+    }
+    .stamp-loss {
+      color: rgba(225, 29, 72, 0.82);
+      border: 4px solid rgba(225, 29, 72, 0.78);
+      background: rgba(255, 241, 242, 0.45);
+    }
+    .odds-btn {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      transition: all 0.14s ease;
+    }
+    .odds-btn:hover {
+      border-color: rgba(56, 189, 248, 0.7);
+      background: rgba(30, 41, 59, 0.95);
+    }
+    .odds-btn-selected {
+      background: linear-gradient(135deg, #2563eb, #7c3aed) !important;
+      border-color: #93c5fd !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 12px rgba(99, 102, 241, 0.45);
+    }
+    .cat-pill-active {
+      background: linear-gradient(90deg, #6366f1, #a855f7);
+      color: #ffffff;
+      border-color: transparent;
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-5">
+
+    <!-- Header -->
+    <header class="panel-dark rounded-2xl px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <span id="headerRoundTitle" class="text-2xl sm:text-3xl font-black bg-gradient-to-r from-emerald-400 via-sky-400 to-purple-400 bg-clip-text text-transparent">
+            141회차 프로토 수동 조합기
+          </span>
+          <span id="syncStatusBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+            베트맨 공식 배당 기준
+          </span>
+        </div>
+        <p class="text-xs text-slate-400 mt-1">
+          원하는 경기의 일반승·핸디캡·언오버 배당을 클릭하면 오른쪽 베트맨 투표권 영수증에 실시간으로 조합됩니다.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="syncOddsBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+          🔄 최신 배당 새로고침
+        </button>
+        <button id="togglePasteBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition">
+          📋 베트맨 전체 배당 1초 불러오기
+        </button>
+        <button id="toggleCustomBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          ➕ 경기·배당 직접 추가
+        </button>
+      </div>
+    </header>
+
+    <!-- Bulk Wisetoto/Betman Paste Panel -->
+    <section id="pasteImportPanel" class="panel-dark rounded-2xl p-4 hidden space-y-3 border border-indigo-500/40">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-extrabold text-sky-300">📋 와이즈토토 / 베트맨 전체 배당표 통째로 불러오기 (08:00 경기부터 전부!)</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">
+            와이즈토토 프로토 승부식 페이지에서 <strong class="text-white">Ctrl+A → Ctrl+C</strong> 한 뒤 아래 칸에 <strong class="text-white">Ctrl+V</strong>하고 버튼을 누르면 모든 경기(일반·핸디캡·언오버) 배당이 1초 만에 전부 들어옵니다.
+          </p>
+        </div>
+        <button id="closePasteBtn" type="button" class="text-xs text-slate-400 hover:text-white font-bold">닫기 ✕</button>
+      </div>
+      <textarea id="bulkPasteArea" rows="5" placeholder="여기에 와이즈토토 프로토 승부식 페이지 전체 텍스트를 붙여넣기(Ctrl+V) 하세요..."
+        class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-400"></textarea>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3 text-xs text-slate-300">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="pasteOnlyFrom08" type="checkbox" checked class="accent-indigo-500 w-3.5 h-3.5" />
+            <span>오전 08:00 이후 경기부터 가져오기</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer">
+            <input id="pasteOnlyUpcoming" type="checkbox" checked class="accent-indigo-500 w-3.5 h-3.5" />
+            <span>경기전(발매중)만 가져오기</span>
+          </label>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="parsePasteBtn" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-xs font-extrabold text-white transition">
+            ⚡ 전체 배당 자동 파싱하기
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Custom Game Add Form (Hidden by default) -->
+    <section id="customFormPanel" class="panel-dark rounded-2xl p-4 hidden">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-extrabold text-emerald-300">➕ 베트맨 새 경기 직접 추가 (바로 조합 가능)</h2>
+        <button id="closeCustomBtn" type="button" class="text-xs text-slate-400 hover:text-white font-bold">닫기 ✕</button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <input id="cProtoNo" type="text" placeholder="번호 (예: 6401)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <input id="cLeague" type="text" placeholder="리그 (예: EPL)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <input id="cTime" type="text" placeholder="시간 (예: 11-29 23:00)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <input id="cHome" type="text" placeholder="홈팀 (예: 아스널)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <input id="cAway" type="text" placeholder="원정팀 (예: 첼시)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <select id="cType" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+          <option value="일반">일반 (승/무/패)</option>
+          <option value="H">핸디캡 (H)</option>
+          <option value="U">언오버 (U/O)</option>
+        </select>
+        <input id="cLine" type="text" placeholder="기준점 (예: -1.0 / 2.5)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-2.5">
+        <input id="cOdd1" type="number" step="0.01" placeholder="승 / 언더 배당 (예: 1.74)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <input id="cOddX" type="number" step="0.01" placeholder="무 배당 (없으면 비움)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <input id="cOdd2" type="number" step="0.01" placeholder="패 / 오버 배당 (예: 1.74)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white" />
+        <button id="addCustomMatchBtn" type="button" class="rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-extrabold text-white py-2 transition">
+          목록에 추가하기
+        </button>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left: Betman Official Odds Selector (7 cols) -->
+      <section class="lg:col-span-7 panel-dark rounded-2xl p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-cat="all" class="cat-pill cat-pill-active px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-700 transition">전체</button>
+            <button type="button" data-cat="nba" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 border border-slate-700 transition">🏀 NBA</button>
+            <button type="button" data-cat="soccer" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 border border-slate-700 transition">⚽ 해외축구</button>
+            <button type="button" data-cat="fiba" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 border border-slate-700 transition">🌐 남농월예</button>
+            <button type="button" data-cat="domestic" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 border border-slate-700 transition">🇰🇷 국내(V리그·WKBL)</button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300 cursor-pointer">
+              <input id="filterFrom08Chk" type="checkbox" class="accent-sky-400 w-3.5 h-3.5" />
+              <span>⏰ 08:00 이후만</span>
+            </label>
+            <input id="matchSearch" type="text" placeholder="팀명 · 번호 검색..." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-400 w-36 sm:w-44" />
+          </div>
+        </div>
+
+        <div id="oddsList" class="space-y-3 max-h-[760px] overflow-y-auto pr-1"></div>
+      </section>
+
+      <!-- Right: Live Betman Cream Receipt Slip Builder (5 cols) -->
+      <section class="lg:col-span-5 space-y-4 lg:sticky lg:top-4">
+        <div class="betman-slip rounded-2xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-start justify-between border-b-2 border-slate-800/15 pb-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-amber-700">✏️ 내 수동 조합 만들기</div>
+              <div class="text-xl font-black text-slate-900 tracking-tight mt-0.5">프로토 ( 승부식 )</div>
+              <div id="builderTimestamp" class="text-[11px] font-semibold text-slate-500 mt-0.5"></div>
+            </div>
+            <div class="text-right">
+              <div id="slipRoundLabel" class="text-sm font-black text-slate-900">141회차</div>
+              <div class="text-xs font-extrabold text-blue-700 mt-0.5"><span id="pickCountNum">0</span> 경기선택</div>
+              <button id="clearSlipBtn" type="button" class="mt-1 px-2 py-0.5 rounded bg-amber-200/80 hover:bg-amber-300/80 text-[11px] font-bold text-amber-950 transition">
+                🗑 비우기
+              </button>
+            </div>
+          </div>
+
+          <!-- Table Header -->
+          <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-600 border-b border-slate-800/15 pb-1.5">
+            <span>경기 · 홈팀 : 원정팀</span>
+            <div class="flex items-center gap-6 pr-6">
+              <span>예상</span>
+              <span>배당률</span>
+            </div>
+          </div>
+
+          <!-- Selected Rows -->
+          <div id="builderRows" class="divide-y divide-dashed divide-slate-400/50 min-h-[110px]"></div>
+
+          <!-- Payout Summary -->
+          <div class="border-t-2 border-slate-800/15 pt-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-700">예상 적중배당률 :</span>
+              <span id="totalOddsText" class="text-lg font-black text-rose-600">0.00 배</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-slate-700 shrink-0">베팅금액 :</span>
+              <div class="flex items-center gap-1.5">
+                <input id="stakeInput" type="number" min="100" step="1000" value="10000"
+                  class="w-28 text-right font-black text-sm text-blue-700 bg-white/80 border border-amber-300 rounded-lg px-2 py-1 focus:outline-none focus:border-blue-500" />
+                <span class="text-xs font-extrabold text-blue-700">원</span>
+              </div>
+            </div>
+            <div class="flex flex-wrap justify-end gap-1">
+              <button type="button" data-stake="5000" class="stake-quick px-2 py-0.5 rounded bg-white/70 hover:bg-white border border-amber-300 text-[11px] font-bold text-slate-700">5천</button>
+              <button type="button" data-stake="10000" class="stake-quick px-2 py-0.5 rounded bg-white/70 hover:bg-white border border-amber-300 text-[11px] font-bold text-slate-700">1만</button>
+              <button type="button" data-stake="30000" class="stake-quick px-2 py-0.5 rounded bg-white/70 hover:bg-white border border-amber-300 text-[11px] font-bold text-slate-700">3만</button>
+              <button type="button" data-stake="50000" class="stake-quick px-2 py-0.5 rounded bg-white/70 hover:bg-white border border-amber-300 text-[11px] font-bold text-slate-700">5만</button>
+              <button type="button" data-stake="100000" class="stake-quick px-2 py-0.5 rounded bg-white/70 hover:bg-white border border-amber-300 text-[11px] font-bold text-slate-700">10만</button>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-sm font-black text-slate-800">적중금 :</span>
+              <span id="totalPayoutText" class="text-xl font-black text-rose-600">0 원</span>
+            </div>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            <button id="saveSlipBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition">
+              💾 내 조합으로 저장
+            </button>
+            <button id="copyBuilderBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-amber-300/90 hover:bg-amber-400/90 text-slate-950 text-xs font-extrabold transition">
+              📋 텍스트 복사
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Saved Manual Slips Section (With Hit/Miss Stamp!) -->
+    <section class="space-y-3 pt-2">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+          <span>🧾 저장된 내 수동 조합 슬립</span>
+          <span id="savedSlipsCount" class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-500/20 text-purple-300">0</span>
+        </h2>
+        <span class="text-xs text-slate-400">각 경기의 결과 아이콘(⏳/⭕/❌/⚪)을 누르면 적중·낙첨 스탬프가 자동 반영됩니다</span>
+      </div>
+      <div id="savedSlipsGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+    </section>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 border border-emerald-400/50 text-xs font-bold text-white shadow-2xl"></div>
+
+  <script>
+    // Real Betman Proto 141회차 Matches & Official Odds
+    const INITIAL_MATCHES = [];
+
+    const DEFAULT_SAVED_SLIPS = [];
+
+    const SLIPS_KEY = "hyunduk_manual_slips_v2";
+    const CUSTOM_KEY = "hyunduk_custom_matches_v1";
+
+    let state = {
+      round: "141회차",
+      category: "all",
+      search: "",
+      filterFrom08: false,
+      matches: [...INITIAL_MATCHES],
+      currentPicks: [],
+      stake: 10000,
+      savedSlips: []
+    };
+
+    function loadStorage() {
+      try {
+        const s = localStorage.getItem(SLIPS_KEY);
+        state.savedSlips = s ? JSON.parse(s) : DEFAULT_SAVED_SLIPS;
+        const c = localStorage.getItem(CUSTOM_KEY);
+        if (c) {
+          const customList = JSON.parse(c);
+          if (Array.isArray(customList) && customList.length) {
+            state.matches = [...customList, ...INITIAL_MATCHES];
+          }
+        }
+      } catch (e) {
+        state.savedSlips = DEFAULT_SAVED_SLIPS;
+      }
+    }
+
+    function saveSlipsToStorage() {
+      try { localStorage.setItem(SLIPS_KEY, JSON.stringify(state.savedSlips)); } catch (e) {}
+    }
+
+    function saveCustomToStorage(customArr) {
+      try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(customArr)); } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window.__tTimer);
+      window.__tTimer = setTimeout(() => t.classList.add("hidden"), 2400);
+    }
+
+    function nowLabel() {
+      const d = new Date();
+      const kst = new Date(d.getTime() + (d.getTimezoneOffset() * 60000) + (9 * 3600000));
+      const pad = n => String(n).padStart(2, "0");
+      return `${pad(kst.getMonth() + 1)}/${pad(kst.getDate())} ${pad(kst.getHours())}:${pad(kst.getMinutes())}`;
+    }
+
+    function calcSlipTotals(picks, stake) {
+      if (!picks.length) return { totalOdds: 0, payout: 0 };
+      const rawProd = picks.reduce((acc, p) => acc * (p.result === "void" ? 1.0 : Number(p.odds)), 1.0);
+      const roundedOdds = Math.round(rawProd * 100) / 100;
+      const payout = Math.floor((stake * rawProd) / 10) * 10;
+      return { totalOdds: roundedOdds, payout };
+    }
+
+    function togglePick(matchKey, marketNo, side) {
+      const m = state.matches.find(x => x.matchKey === matchKey);
+      if (!m) return;
+      const mk = m.markets.find(x => x.no === marketNo);
+      if (!mk) return;
+      const opt = mk.options.find(x => x.side === side);
+      if (!opt) return;
+
+      const exactIdx = state.currentPicks.findIndex(p => p.matchKey === matchKey && p.no === marketNo && p.side === side);
+      if (exactIdx !== -1) {
+        state.currentPicks.splice(exactIdx, 1);
+      } else {
+        const sameMatchIdx = state.currentPicks.findIndex(p => p.matchKey === matchKey);
+        const newPick = {
+          matchKey,
+          no: mk.no,
+          prefix: mk.prefix,
+          time: m.time,
+          league: m.league,
+          score: "",
+          home: m.home,
+          line: mk.line,
+          away: m.away,
+          side: opt.side,
+          odds: opt.odds,
+          result: "pending"
+        };
+        if (sameMatchIdx !== -1) {
+          state.currentPicks[sameMatchIdx] = newPick;
+          showToast(`${m.home} 경기 선택을 [${mk.label} ${opt.side}]로 변경했습니다.`);
+        } else {
+          if (state.currentPicks.length >= 10) {
+            showToast("베트맨 프로토는 최대 10폴더까지 선택할 수 있습니다.");
+            return;
+          }
+          state.currentPicks.push(newPick);
+        }
+      }
+      renderAll();
+    }
+
+    function renderOddsList() {
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.matches.filter(m => {
+        if (state.category !== "all" && m.category !== state.category) return false;
+        if (state.filterFrom08) {
+          const mt = String(m.time || "").match(/(\d{2}):(\d{2})/);
+          if (mt && Number(mt[1]) < 8) return false;
+        }
+        if (q) {
+          const hay = `${m.home} ${m.away} ${m.league} ${m.markets.map(k => k.no).join(" ")}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => {
+        const ta = String(a.time || "99-99 99:99");
+        const tb = String(b.time || "99-99 99:99");
+        if (ta !== tb) return ta.localeCompare(tb);
+        const na = Number(a.markets?.[0]?.no || 99999);
+        const nb = Number(b.markets?.[0]?.no || 99999);
+        return na - nb;
+      });
+
+      const container = document.getElementById("oddsList");
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="rounded-xl bg-slate-950/70 border border-indigo-500/30 p-7 text-center space-y-3">
+            <div class="text-sm font-extrabold text-sky-300">아직 불러온 실제 베트맨 배당이 없습니다</div>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              임시 배당 대신 <strong class="text-white">100% 실제 베트맨 공식 배당</strong>만 시간순(아침→낮→밤)으로 표시합니다.<br/>
+              GitHub Pages에 올리면 30분마다 자동 연동되며, 지금 바로 쓰시려면 상단 <strong class="text-indigo-300">[📋 베트맨 전체 배당 1초 불러오기]</strong>를 눌러 와이즈토토 표를 붙여넣어 주세요.
+            </p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(m => `
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800 p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[11px] font-extrabold">${m.league}</span>
+              <span class="text-xs font-bold text-slate-400">${m.time}</span>
+            </div>
+            <span class="text-xs sm:text-sm font-black text-white">${m.home} <span class="text-purple-400 text-xs">vs</span> ${m.away}</span>
+          </div>
+          <div class="space-y-1.5">
+            ${m.markets.map(mk => `
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-900/70 rounded-lg px-2.5 py-2 border border-slate-800/80">
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="font-extrabold text-sky-300">${mk.prefix ? mk.prefix + " " : ""}#${mk.no}</span>
+                  <span class="text-slate-300 font-bold">${mk.label}</span>
+                </div>
+                <div class="grid grid-flow-col auto-cols-fr gap-1.5 sm:min-w-[230px]">
+                  ${mk.options.map(opt => {
+                    const isSel = state.currentPicks.some(p => p.matchKey === m.matchKey && p.no === mk.no && p.side === opt.side);
+                    return `
+                      <button type="button" data-pick-match="${m.matchKey}" data-pick-no="${mk.no}" data-pick-side="${opt.side}"
+                        class="odds-btn ${isSel ? "odds-btn-selected" : ""} rounded-lg px-2.5 py-1.5 text-xs font-extrabold flex items-center justify-between gap-1.5">
+                        <span class="${isSel ? "text-white" : "text-slate-300"}">${opt.side}</span>
+                        <span class="${isSel ? "text-amber-200" : "text-amber-300"}">${Number(opt.odds).toFixed(2)}</span>
+                      </button>
+                    `;
+                  }).join("")}
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderBuilderSlip() {
+      document.getElementById("builderTimestamp").textContent = nowLabel();
+      const hrTitle = document.getElementById("headerRoundTitle");
+      if (hrTitle) hrTitle.textContent = `${state.round} 프로토 수동 조합기`;
+      const srLabel = document.getElementById("slipRoundLabel");
+      if (srLabel) srLabel.textContent = state.round;
+      document.getElementById("pickCountNum").textContent = state.currentPicks.length;
+      const rows = document.getElementById("builderRows");
+
+      if (!state.currentPicks.length) {
+        rows.innerHTML = `<div class="py-10 text-center text-xs font-semibold text-slate-500">왼쪽 배당표에서 원하는 경기의 배당을 클릭해 조합을 만들어 보세요.</div>`;
+      } else {
+        rows.innerHTML = state.currentPicks.map((p, idx) => `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] font-bold text-slate-500">
+                <span class="font-black text-slate-900">${p.prefix ? p.prefix + " " : ""}${p.no}</span>
+                <span class="ml-1">${p.time} · ${p.league}</span>
+              </div>
+              <div class="text-xs sm:text-sm font-black text-slate-900 truncate mt-0.5">
+                ${p.home}${p.line ? ` <span class="text-blue-700">${p.line}</span>` : ""} : ${p.away}
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span class="text-xs font-black text-emerald-700 w-9 text-center">${p.side}</span>
+              <span class="text-sm font-black text-slate-900 w-10 text-right">${Number(p.odds).toFixed(2)}</span>
+              <button type="button" data-remove-idx="${idx}" class="text-xs font-black text-rose-500 hover:text-rose-700 px-1">✕</button>
+            </div>
+          </div>
+        `).join("");
+      }
+
+      const { totalOdds, payout } = calcSlipTotals(state.currentPicks, state.stake);
+      document.getElementById("totalOddsText").textContent = `${totalOdds.toFixed(2)} 배`;
+      document.getElementById("totalPayoutText").textContent = `${payout.toLocaleString()} 원`;
+    }
+
+    function getSlipOverallStatus(picks) {
+      if (!picks.length) return "pending";
+      if (picks.some(p => p.result === "loss")) return "loss";
+      if (picks.every(p => p.result === "win" || p.result === "void") && picks.some(p => p.result === "win")) return "win";
+      return "pending";
+    }
+
+    function resultIconHtml(res) {
+      if (res === "win") {
+        return `<span class="inline-block w-4 h-4 rounded-full border-[3px] border-rose-600" title="적중"></span>`;
+      }
+      if (res === "loss") {
+        return `<span class="inline-flex items-center justify-center w-4 h-4 text-rose-600 font-black text-base leading-none" title="낙첨">✕</span>`;
+      }
+      if (res === "void") {
+        return `<span class="inline-block w-4 h-4 rounded-full border-[3px] border-slate-400" title="적특"></span>`;
+      }
+      return `<span class="text-amber-600 font-black text-xs" title="경기전">⏳</span>`;
+    }
+
+    function renderSavedSlips() {
+      document.getElementById("savedSlipsCount").textContent = state.savedSlips.length;
+      const grid = document.getElementById("savedSlipsGrid");
+      if (!state.savedSlips.length) {
+        grid.innerHTML = `<div class="panel-dark rounded-2xl p-8 text-center text-xs text-slate-400 lg:col-span-2">저장된 수동 조합이 없습니다. 위에서 조합을 선택하고 [내 조합으로 저장]을 눌러보세요.</div>`;
+        return;
+      }
+
+      grid.innerHTML = state.savedSlips.map(slip => {
+        const overall = getSlipOverallStatus(slip.picks);
+        const { totalOdds, payout } = calcSlipTotals(slip.picks, slip.stake);
+        const statusLabel = overall === "win" ? "적중" : overall === "loss" ? "낙첨" : "진행중";
+        const statusCls = overall === "win" ? "text-emerald-700" : overall === "loss" ? "text-rose-600" : "text-amber-700";
+
+        return `
+          <article class="betman-slip rounded-2xl p-4 sm:p-5 space-y-2.5">
+            ${overall === "win" ? `<div class="stamp-badge stamp-win">적 중</div>` : ""}
+            ${overall === "loss" ? `<div class="stamp-badge stamp-loss">낙 첨</div>` : ""}
+
+            <div class="flex items-start justify-between border-b-2 border-slate-800/15 pb-2 relative z-20">
+              <div>
+                <div class="text-xs font-extrabold ${statusCls}">✏️ 내 조합 ${slip.picks.length}폴더 · ${statusLabel}</div>
+                <div class="text-lg font-black text-slate-900 mt-0.5">프로토 ( 승부식 )</div>
+                <div class="text-[11px] font-semibold text-slate-500">${slip.createdAt}</div>
+              </div>
+              <div class="text-right">
+                <div class="flex items-center justify-end gap-1.5">
+                  <button type="button" data-copy-slip="${slip.id}" class="px-2 py-0.5 rounded bg-white/80 hover:bg-white border border-amber-300 text-[11px] font-bold text-slate-700">📋 복사</button>
+                  <button type="button" data-delete-slip="${slip.id}" class="px-2 py-0.5 rounded bg-white/80 hover:bg-rose-100 border border-amber-300 text-[11px] font-bold text-rose-700">🗑 삭제</button>
+                </div>
+                <div class="text-sm font-black text-slate-900 mt-1">${slip.round}</div>
+                <div class="text-xs font-extrabold text-blue-700">${slip.picks.length} 경기선택</div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-600 border-b border-slate-800/15 pb-1">
+              <span>경기 · 홈팀 : 원정팀</span>
+              <div class="flex items-center gap-6">
+                <span>예상</span>
+                <span>배당률</span>
+              </div>
+            </div>
+
+            <div class="divide-y divide-dashed divide-slate-400/50 relative z-20">
+              ${slip.picks.map((p, idx) => {
+                const rowBg = p.result === "win" ? "betman-row-win" : p.result === "loss" ? "betman-row-loss" : p.result === "void" ? "betman-row-void" : "";
+                return `
+                  <div class="${rowBg} py-2 px-1.5 -mx-1.5 rounded flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-[11px] font-bold text-slate-500">
+                        <span class="font-black text-slate-900">${p.prefix ? p.prefix + " " : ""}${p.no}</span>
+                        <span class="ml-1">${p.time} · ${p.league}${p.score ? ` · <strong class="text-slate-900">${p.score}</strong>` : ""}</span>
+                      </div>
+                      <div class="text-xs sm:text-sm font-black text-slate-900 truncate mt-0.5">
+                        ${p.home}${p.line ? ` <span class="text-slate-800">${p.line}</span>` : ""} : ${p.away}
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-4 shrink-0">
+                      <span class="text-xs font-black text-emerald-700">${p.side}</span>
+                      <button type="button" data-cycle-slip="${slip.id}" data-cycle-idx="${idx}" title="클릭해서 적중/낙첨/적특 변경"
+                        class="flex flex-col items-center leading-tight hover:scale-105 transition">
+                        ${resultIconHtml(p.result)}
+                        <span class="text-xs font-black text-slate-900">${Number(p.odds).toFixed(2)}</span>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+
+            <div class="border-t-2 border-slate-800/15 pt-2.5 space-y-1 relative z-20">
+              <div class="flex justify-between text-xs font-extrabold">
+                <span class="text-slate-700">예상 적중배당률 :</span>
+                <span class="text-base font-black text-rose-600">${totalOdds.toFixed(2)} 배</span>
+              </div>
+              <div class="flex justify-between text-xs font-extrabold">
+                <span class="text-slate-700">베팅금액 :</span>
+                <span class="text-sm font-black text-blue-700">${Number(slip.stake).toLocaleString()} 원</span>
+              </div>
+              <div class="flex justify-between text-xs font-extrabold">
+                <span class="text-slate-800">적중금 :</span>
+                <span class="text-base font-black text-rose-600">${payout.toLocaleString()} 원</span>
+              </div>
+              <div class="text-right text-[11px] font-semibold text-slate-500 pt-0.5">내가 직접 짠 조합</div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast("조합 텍스트를 복사했습니다!")).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); showToast("조합 텍스트를 복사했습니다!"); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function formatSlipText(picks, stake, round = "141회차") {
+      const { totalOdds, payout } = calcSlipTotals(picks, stake);
+      const lines = [
+        `🧾 [프로토 승부식 ${round} · 내 수동 조합 ${picks.length}폴더]`,
+        ...picks.map(p => `- ${p.prefix ? p.prefix + " " : ""}#${p.no} ${p.home}${p.line ? " " + p.line : ""} vs ${p.away} | ${p.side} (${Number(p.odds).toFixed(2)}배)`),
+        `▶ 총 배당: ${totalOdds.toFixed(2)}배 | 베팅: ${Number(stake).toLocaleString()}원 | 예상 적중금: ${payout.toLocaleString()}원`
+      ];
+      return lines.join("\n");
+    }
+
+    function renderAll() {
+      renderOddsList();
+      renderBuilderSlip();
+      renderSavedSlips();
+      bindDynamicEvents();
+    }
+
+    function bindDynamicEvents() {
+      document.querySelectorAll("[data-pick-match]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          togglePick(btn.getAttribute("data-pick-match"), btn.getAttribute("data-pick-no"), btn.getAttribute("data-pick-side"));
+        });
+      });
+
+      document.querySelectorAll("[data-remove-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.currentPicks.splice(Number(btn.getAttribute("data-remove-idx")), 1);
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll("[data-delete-slip]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-delete-slip");
+          state.savedSlips = state.savedSlips.filter(s => s.id !== id);
+          saveSlipsToStorage();
+          renderAll();
+          showToast("저장된 조합을 삭제했습니다.");
+        });
+      });
+
+      document.querySelectorAll("[data-copy-slip]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const slip = state.savedSlips.find(s => s.id === btn.getAttribute("data-copy-slip"));
+          if (slip) copyTextSafe(formatSlipText(slip.picks, slip.stake, slip.round));
+        });
+      });
+
+      document.querySelectorAll("[data-cycle-slip]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const slip = state.savedSlips.find(s => s.id === btn.getAttribute("data-cycle-slip"));
+          const idx = Number(btn.getAttribute("data-cycle-idx"));
+          if (!slip || !slip.picks[idx]) return;
+          const order = ["pending", "win", "loss", "void"];
+          const cur = slip.picks[idx].result || "pending";
+          slip.picks[idx].result = order[(order.indexOf(cur) + 1) % order.length];
+          saveSlipsToStorage();
+          renderSavedSlips();
+          bindDynamicEvents();
+        });
+      });
+    }
+
+
+    function inferCatFromLeague(lg) {
+      const u = String(lg || "").toUpperCase();
+      if (u.includes("NBA")) return "nba";
+      if (u.includes("NHL") || u.includes("하키")) return "nhl";
+      if (u.includes("남농") || u.includes("FIBA")) return "fiba";
+      if (u.includes("KBL") || u.includes("WKBL") || u.includes("KOVO") || u.includes("K리그") || u.includes("V리그")) return "domestic";
+      return "soccer";
+    }
+
+    function parseWisetotoText(rawText, onlyFrom08, onlyUpcoming) {
+      const mRd = rawText.match(/(\d{2,3})회차/);
+      if (mRd) state.round = `${mRd[1]}회차`;
+
+      // Normalize lines and split by 4-digit proto number + MM.DD(요일) HH:MM
+      const normalized = rawText.replace(/\r/g, "\n");
+      const entryRegex = /(\d{4})\s+(\d{2}\.\d{2})\([^)]+\)\s*(\d{2}:\d{2})\s+([^\n]+)/g;
+      const matchesMap = new Map();
+      const hits = [];
+      let m;
+      while ((m = entryRegex.exec(normalized)) !== null) {
+        hits.push({ idx: m.index, no: m[1], mmdd: m[2], hhmm: m[3], rest: m[4] });
+      }
+
+      for (let i = 0; i < hits.length; i++) {
+        const h = hits[i];
+        const endIdx = i + 1 < hits.length ? hits[i + 1].idx : normalized.length;
+        const block = normalized.slice(h.idx, Math.min(endIdx, h.idx + 320));
+        if (block.includes("SUM") || block.includes("승⑤패")) continue;
+        if (onlyUpcoming && !block.includes("경기전")) continue;
+        const hr = Number(h.hhmm.split(":")[0]);
+        if (onlyFrom08 && hr < 8) continue;
+
+        const league = (h.rest.trim().split(/\s+/)[0] || "기타").trim();
+        if (league.toUpperCase().includes("NHL") || league.includes("하키")) continue;
+        const nums = Array.from(block.matchAll(/\b([1-9]\d?\.\d{2})[↑↓]?/g)).map(x => parseFloat(x[1]));
+        if (nums.length < 2) continue;
+
+        // Extract home : away
+        const teamMatch = block.match(/([가-힣A-Za-z0-9\s]+?)(H\s*[+-]?\d+\.\d|U\s*\d+\.\d)?\s*[:\-]\s*([가-힣A-Za-z0-9]+)/);
+        let home = "홈팀", away = "원정팀", prefix = "", line = "";
+        if (teamMatch) {
+          const rawLeft = teamMatch[1].replace(new RegExp(h.no, "g"), "").replace(league, "").replace(/\d{2}\.\d{2}\([^)]+\)\s*\d{2}:\d{2}/, "").trim();
+          home = rawLeft.split(/\n/).pop().trim() || "홈팀";
+          away = teamMatch[3].trim();
+        }
+        const hLine = block.match(/H\s*([+-]?\d+\.\d)/);
+        const uLine = block.match(/U\s*(\d+\.\d)/);
+        if (hLine) { prefix = "H"; line = hLine[1]; home = home.replace(/H$/, "").trim(); }
+        else if (uLine) { prefix = "U"; line = uLine[1]; home = home.replace(/U$/, "").trim(); }
+
+        let options = [];
+        if (prefix === "U") {
+          options = [{ side: "언더", odds: nums[0] }, { side: "오버", odds: nums[1] }];
+        } else if (nums.length >= 3) {
+          options = [{ side: "승", odds: nums[0] }, { side: "무", odds: nums[1] }, { side: "패", odds: nums[2] }];
+        } else {
+          options = [{ side: "승", odds: nums[0] }, { side: "패", odds: nums[1] }];
+        }
+
+        const timeFmt = `${h.mmdd.replace(".", "-")} ${h.hhmm}`;
+        const key = `${timeFmt}_${home}_${away}`;
+        if (!matchesMap.has(key)) {
+          matchesMap.set(key, {
+            matchKey: "wt_" + key,
+            category: inferCatFromLeague(league),
+            league,
+            time: timeFmt,
+            home,
+            away,
+            markets: []
+          });
+        }
+        matchesMap.get(key).markets.push({
+          no: h.no,
+          prefix,
+          label: prefix === "U" ? `언오버 ${line}` : (prefix === "H" ? `핸디 ${line}` : "일반"),
+          line,
+          options
+        });
+      }
+      return Array.from(matchesMap.values());
+    }
+
+    async function tryLoadRemoteProtoOdds(manual = false) {
+      try {
+        const r = await fetch(`./proto_odds.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!r.ok) throw new Error("no remote");
+        const data = await r.json();
+        if (data && (Array.isArray(data.matches) || data.results)) {
+          if (Array.isArray(data.matches) && data.matches.length > 0) {
+            state.round = data.round || state.round;
+            state.matches = data.matches;
+          }
+          if (data.results && typeof data.results === "object") {
+            let gradedCount = 0;
+            state.savedSlips.forEach(slip => {
+              slip.picks.forEach(p => {
+                const rInfo = data.results[String(p.no)];
+                if (!rInfo) return;
+                if (rInfo.score) p.score = rInfo.score;
+                if (rInfo.outcome === "적특") {
+                  if (p.result !== "void") { p.result = "void"; gradedCount++; }
+                } else if (rInfo.outcome) {
+                  const nextRes = rInfo.outcome === p.side ? "win" : "loss";
+                  if (p.result !== nextRes) { p.result = nextRes; gradedCount++; }
+                }
+              });
+            });
+            if (gradedCount > 0) saveSlipsToStorage();
+          }
+          const badge = document.getElementById("syncStatusBadge");
+          if (badge) {
+            badge.textContent = `🟢 실시간 자동연동 · 자동채점 (${data.updated_at || "최신"})`;
+            badge.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40";
+          }
+          renderAll();
+          if (manual) showToast(`${state.round} 최신 배당 및 경기 결과 자동 채점을 반영했습니다!`);
+        }
+      } catch (e) {
+        if (manual) showToast("GitHub Pages 배포 후 30분마다 최신 회차 배당이 자동 갱신됩니다.");
+      }
+    }
+
+    function initStaticEvents() {
+      document.querySelectorAll(".cat-pill").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.category = btn.getAttribute("data-cat");
+          document.querySelectorAll(".cat-pill").forEach(b => {
+            b.classList.remove("cat-pill-active");
+            b.classList.add("bg-slate-900", "text-slate-300");
+          });
+          btn.classList.add("cat-pill-active");
+          btn.classList.remove("bg-slate-900", "text-slate-300");
+          renderAll();
+        });
+      });
+
+      document.getElementById("matchSearch").addEventListener("input", e => {
+        state.search = e.target.value;
+        renderOddsList();
+        bindDynamicEvents();
+      });
+
+      document.getElementById("stakeInput").addEventListener("input", e => {
+        state.stake = Math.max(0, Number(e.target.value) || 0);
+        renderBuilderSlip();
+      });
+
+      document.querySelectorAll(".stake-quick").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.stake = Number(btn.getAttribute("data-stake"));
+          document.getElementById("stakeInput").value = state.stake;
+          renderBuilderSlip();
+        });
+      });
+
+      document.getElementById("clearSlipBtn").addEventListener("click", () => {
+        state.currentPicks = [];
+        renderAll();
+      });
+
+      document.getElementById("saveSlipBtn").addEventListener("click", () => {
+        if (!state.currentPicks.length) {
+          showToast("먼저 왼쪽에서 1경기 이상 선택해 주세요.");
+          return;
+        }
+        state.savedSlips.unshift({
+          id: "slip_" + Date.now(),
+          round: state.round,
+          createdAt: nowLabel(),
+          stake: state.stake || 10000,
+          picks: state.currentPicks.map(p => ({ ...p }))
+        });
+        saveSlipsToStorage();
+        state.currentPicks = [];
+        renderAll();
+        showToast("내 수동 조합 슬립이 저장되었습니다!");
+      });
+
+      document.getElementById("copyBuilderBtn").addEventListener("click", () => {
+        if (!state.currentPicks.length) {
+          showToast("복사할 경기를 먼저 선택해 주세요.");
+          return;
+        }
+        copyTextSafe(formatSlipText(state.currentPicks, state.stake));
+      });
+
+      document.getElementById("syncOddsBtn").addEventListener("click", () => tryLoadRemoteProtoOdds(true));
+      document.getElementById("togglePasteBtn").addEventListener("click", () => {
+        document.getElementById("pasteImportPanel").classList.toggle("hidden");
+      });
+      document.getElementById("closePasteBtn").addEventListener("click", () => {
+        document.getElementById("pasteImportPanel").classList.add("hidden");
+      });
+      document.getElementById("filterFrom08Chk").addEventListener("change", e => {
+        state.filterFrom08 = e.target.checked;
+        renderOddsList();
+        bindDynamicEvents();
+      });
+      document.getElementById("parsePasteBtn").addEventListener("click", () => {
+        const txt = document.getElementById("bulkPasteArea").value.trim();
+        if (!txt) {
+          showToast("와이즈토토 배당표 텍스트를 먼저 붙여넣어 주세요.");
+          return;
+        }
+        const from08 = document.getElementById("pasteOnlyFrom08").checked;
+        const onlyUp = document.getElementById("pasteOnlyUpcoming").checked;
+        const parsed = parseWisetotoText(txt, from08, onlyUp);
+        if (!parsed.length) {
+          showToast("파싱된 경기가 없습니다. '경기전만' 체크를 풀고 다시 시도해 보세요.");
+          return;
+        }
+        state.matches = parsed;
+        document.getElementById("pasteImportPanel").classList.add("hidden");
+        renderAll();
+        showToast(`총 ${parsed.length}경기 베트맨 배당을 한꺼번에 불러왔습니다!`);
+      });
+
+      document.getElementById("toggleCustomBtn").addEventListener("click", () => {
+        document.getElementById("customFormPanel").classList.toggle("hidden");
+      });
+      document.getElementById("closeCustomBtn").addEventListener("click", () => {
+        document.getElementById("customFormPanel").classList.add("hidden");
+      });
+
+      document.getElementById("addCustomMatchBtn").addEventListener("click", () => {
+        const no = document.getElementById("cProtoNo").value.trim();
+        const league = document.getElementById("cLeague").value.trim() || "기타";
+        const time = document.getElementById("cTime").value.trim() || nowLabel();
+        const home = document.getElementById("cHome").value.trim();
+        const away = document.getElementById("cAway").value.trim();
+        const type = document.getElementById("cType").value;
+        const line = document.getElementById("cLine").value.trim();
+        const odd1 = parseFloat(document.getElementById("cOdd1").value);
+        const oddX = parseFloat(document.getElementById("cOddX").value);
+        const odd2 = parseFloat(document.getElementById("cOdd2").value);
+
+        if (!no || !home || !away || isNaN(odd1) || isNaN(odd2)) {
+          showToast("번호, 홈/원정팀, 배당률을 입력해 주세요.");
+          return;
+        }
+        const options = type === "U"
+          ? [{ side: "언더", odds: odd1 }, { side: "오버", odds: odd2 }]
+          : (isNaN(oddX) ? [{ side: "승", odds: odd1 }, { side: "패", odds: odd2 }] : [{ side: "승", odds: odd1 }, { side: "무", odds: oddX }, { side: "패", odds: odd2 }]);
+
+        const customMatch = {
+          matchKey: "custom_" + Date.now(),
+          category: "soccer",
+          league,
+          time,
+          home,
+          away,
+          markets: [{
+            no,
+            prefix: type === "일반" ? "" : type,
+            label: type === "일반" ? "일반" : `${type === "U" ? "언오버" : "핸디"} ${line}`.trim(),
+            line,
+            options
+          }]
+        };
+        state.matches.unshift(customMatch);
+        const customOnly = state.matches.filter(m => m.matchKey.startsWith("custom_"));
+        saveCustomToStorage(customOnly);
+        document.getElementById("customFormPanel").classList.add("hidden");
+        renderAll();
+        showToast(`${home} vs ${away} 경기가 배당표에 추가되었습니다!`);
+      });
+    }
+
+    loadStorage();
+    initStaticEvents();
+    renderAll();
+    tryLoadRemoteProtoOdds(false);
+    setInterval(() => tryLoadRemoteProtoOdds(false), 300000);
+  </script>
+</body>
+</html>
