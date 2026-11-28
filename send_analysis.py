@@ -1719,13 +1719,11 @@ def process_domestic_if_due(now_kst: datetime.datetime, chat_id: str) -> None:
 def _clean_jina_markdown(raw_text: str) -> str:
     if not raw_text:
         return ""
-    # Remove markdown images ![alt](url)
     txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
-    # Unwrap markdown links [label](url) -> label
     txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
-    # Strip remaining raw URLs so https:// never interferes with ':' matching
     txt = re.sub(r"https?://\S+", " ", txt)
-    txt = txt.replace("\r", "\n")
+    txt = txt.replace("|", " ").replace("\r", "\n")
+    txt = re.sub(r"[ \t]+", " ", txt)
     return txt
 
 
@@ -1748,7 +1746,11 @@ def _parse_wisetoto_all_upcoming(raw_text: str) -> tuple[str, list]:
 
         body_start = m.end()
         body_end = hits[i + 1].start() if i + 1 < len(hits) else len(cleaned)
-        body = cleaned[body_start : min(body_end, body_start + 360)]
+        rest_after_league = rest[len(league):].strip()
+        body = (rest_after_league + "\n" if rest_after_league else "") + cleaned[body_start : min(body_end, body_start + 360)]
+        # Strip any embedded dates (e.g. 11.29(일)) or times (e.g. 07:00) so they NEVER match as odds or team names
+        body = re.sub(r"\d{2}\.\d{2}\([^)]+\)", " ", body)
+        body = re.sub(r"\b\d{2}:\d{2}\b", " ", body)
 
         if "SUM" in body or "승⑤패" in body or "SUM" in rest or "승⑤패" in rest:
             continue
@@ -1773,6 +1775,7 @@ def _parse_wisetoto_all_upcoming(raw_text: str) -> tuple[str, list]:
                 left_t = parts[0].strip()
                 right_t = parts[1].strip()
                 # Strip H -1.0 / U 3.5 / trailing H or U from left_t
+                left_t = re.sub(r"^(?:일반|[HU]\s*[+-]?\d+\.\d)\s*", "", left_t).strip()
                 left_t = re.sub(r"[HU]\s*[+-]?\d+\.\d.*$", "", left_t).strip()
                 left_t = re.sub(r"\s+[HU]$", "", left_t).strip()
                 if left_t.endswith("H") or left_t.endswith("U"):
