@@ -1,6 +1,6 @@
 {
   "round": "최신 회차",
-  "updated_at": "11/29 11:30 KST",
+  "updated_at": "11/29 12:00 KST",
   "matches": [],
   "results": {
     "6076": {
@@ -1280,6 +1280,30 @@
       "score": "93.5\n:\n116"
     },
     "6490": {
+      "outcome": "언더",
+      "score": ""
+    },
+    "6492": {
+      "outcome": "패",
+      "score": "116:118"
+    },
+    "6493": {
+      "outcome": "패",
+      "score": "110.5\n:\n118"
+    },
+    "6494": {
+      "outcome": "오버",
+      "score": ""
+    },
+    "6496": {
+      "outcome": "승",
+      "score": "1:0"
+    },
+    "6497": {
+      "outcome": "승",
+      "score": "2\n:\n0"
+    },
+    "6498": {
       "outcome": "언더",
       "score": ""
     }
