@@ -723,7 +723,7 @@
   {
     "date": "2026-11-29",
     "slot": "해외축구(20:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401875031",
       "401875538"
