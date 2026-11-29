@@ -249,7 +249,7 @@
   {
     "date": "2026-11-27",
     "slot": "남농월예(07:10)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [],
     "picks_text": "[농구 | 2026년 11월 27일 07:10 한국시간] 우루과이(홈) vs 캐나다(원정)\n• 라인/배당: 베트맨 프로토 우루과이 승 2.59, 캐나다 승 1.31 / 핸디캡 우루과이 +5.5승 1.73, 캐나다 -5.5승 1.75 / 언오버 166.5 기준 언더 1.73, 오버 1.75 / 피나클 오프닝 1.36에서 1.29로 하락(🔥샤프배당하락), 캐나다 승리 공정승률 73.5%\n🌿 최종 추천픽: [⭐ S급 주력] 캐나다 -5.5 마핸승 (신뢰도 84%) 🟢"
   },
@@ -630,7 +630,7 @@
   {
     "date": "2026-11-29",
     "slot": "해외축구(05:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401882789",
       "401874977",
@@ -645,7 +645,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(06:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892810"
     ],
@@ -654,7 +654,7 @@
   {
     "date": "2026-11-29",
     "slot": "NBA(07:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910046"
     ],
@@ -663,7 +663,7 @@
   {
     "date": "2026-11-29",
     "slot": "NBA(08:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910047"
     ],
@@ -672,7 +672,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(08:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892811"
     ],
@@ -681,7 +681,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892812",
       "401892813",
@@ -695,7 +695,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(09:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892818"
     ],
@@ -704,7 +704,7 @@
   {
     "date": "2026-11-29",
     "slot": "NBA(10:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910048",
       "401910049"
@@ -714,7 +714,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(10:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892819"
     ],
@@ -723,7 +723,7 @@
   {
     "date": "2026-11-29",
     "slot": "NBA(10:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910050"
     ],
@@ -732,7 +732,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(11:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892820",
       "401892821"
@@ -742,7 +742,7 @@
   {
     "date": "2026-11-29",
     "slot": "NHL(12:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892822"
     ],
