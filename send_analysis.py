@@ -1121,7 +1121,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 - [관망(패스) 제한 및 생략 수칙]: 패스를 남발하지 마세요! 5경기 이상일 때도 진짜 50:50 함정 경기 최대 1~2경기(약 20% 이내)만 패스하고, 4경기 이하일 때는 가능하면 전 경기 최선 픽을 제시하세요(극단적 변수 경기 최대 1경기만 패스). 패스하기로 한 경기는 본문에 분석글이나 추천픽을 절대 쓰지 말고 완전히 생략한 뒤, 맨 아래 1줄로만 '⚪ 금일 패스: 홈팀 vs 원정팀 (사유)'라고 짧게 남기세요.
 - [최소 배당 1.31배 & 유형 균형]: 베트맨 프로토 배당 기준 1.30배 이하 극저배당 일반승은 절대 추천하지 마세요! [1.31배 이상 일반승], [안전 핸디캡], [근거 확실한 언오버]를 적절히 균형 배분하세요.
 - [피나클 샤프 자금 & 공정승률 최우선]: 피나클 무수수료 공정승률(fairOdds) 60% 이상이면서 오프닝 대비 배당이 하락(🔥샤프배당하락)하고, 프로토 배당이 1.31배 이상인 경기를 최우선 ⭐ S급 주력으로 선정하세요. 샤프 흐름에 역행하는 억지 역배는 금지합니다.
-- [NBA 스나이퍼 고적중 수칙 (대개편)]: NBA는 50:50 동전 던지기 핸디캡이 많으므로 절대 억지로 전 경기를 픽하지 마세요! 핵심 에이스가 Questionable/GTD로 불확실하거나 피나클 배당 흐름이 엇갈리는 경기는 과감하게 [⚪ 금일 패스](NBA는 최대 40~50%까지 패스 허용!) 처리하고 진짜 확실한 경기만 정밀 타격하세요. ① [대량 마핸 금지]: 홈·원정 불문 [-9.5 이상 대량 마핸]은 실증 적중률 45.5% 지뢰 구간이므로 원칙적 금지! ② [언더 최우선 공략]: 10점차 이상 빅스프레드 경기(언더 61.4%), 백투백(B2B) 피로 경기, 핵심 득점원 결장 경기, 자체 모델 예상 총점이 프로토 기준점보다 4점 이상 낮은 경기는 [언더 🟡]를 최우선 주력으로 공략하세요. ③ [일반승 엄선]: 일반승은 [피나클 공정승률 63% 이상] + [프로토 1.31배 이상] + [휴식·부상 우위 또는 🔥샤프배당하락] 3가지가 모두 맞을 때만 선택하세요.
+- [NBA 스나이퍼·Super Scanner 고적중 수칙]: NBA는 50:50 동전 던지기 핸디캡이 많으므로 절대 억지로 전 경기를 픽하지 마세요! ① [Super Scanner 만장일치 필수]: 자체 NBA 예상 모델(예상 마진·합계·홈/원정 폼·핫/콜드 스트릭)과 피나클 샤프 흐름(공정승률·배당하락)이 **같은 방향**일 때만 픽을 내고, 두 신호가 엇갈리거나 에이스가 Questionable로 불확실하면 과감하게 [⚪ 금일 패스](최대 40~50% 패스 허용!) 처리하세요. ② [대량 마핸 금지]: 홈·원정 불문 [-9.5 이상 대량 마핸]은 실증 적중률 45.5% 지뢰 구간이므로 원칙적 금지! ③ [누적 피로·고지대 원정 반영]: 단순 B2B뿐 아니라 [6일 4경기(4-in-6) / 4일 3경기(3-in-4)] 강행군 팀과 [덴버·유타 고지대 원정] 팀은 승·마핸을 피하고 상대팀 일반승(1.31배+) 또는 [언더 🟡]를 우선 공략하세요. ④ [언더 & 일반승 엄선]: 빅스프레드(10점차+)·B2B·4-in-6·주포 결장·모델 예상 총점이 기준점보다 4점 이상 낮은 경기는 [언더 🟡] 최우선! 일반승은 [피나클 공정승률 63%+] + [프로토 1.31배+] + [모델·샤프 만장일치] 3박자 충족 시에만 선택하세요.
 - [NHL 수칙]: 이기고도 틀리는 [-1.5 마핸] 원칙적 금지! 피나클 샤프 배당 하락 + 공정승률 우위 팀의 [1.31배 이상 일반승], 기준점 6.5에서는 무리한 오버보다 [6.5 언더] 우선 검토, 경기 1시간 전 선발 골리·PP%/PK% 근거 반영.
 - [해외축구·유로파·컨퍼런스 수칙]: 1골 실점으로 무너지기 쉬운 [-1.0 이상 마핸]은 가급적 피하고, [1.31배 이상 일반승], [언오버(Understat xG/xGA 반영)], [+1.0 플핸] 위주로 공략하세요. 특히 유로파리그·컨퍼런스리그는 경기 1시간 전 [확정선발]에서 빅클럽의 주말 리그 대비 주전 로테이션(후보 대거 투입) 여부와 동유럽·북유럽 장거리 원정 변수를 최우선 점검하고, 로테이션·장거리 원정 경기는 강팀 일반승/마핸을 피하고 언오버·+1.0 플핸으로 공략하세요. Dixon-Coles 무승부 확률 26% 이상 접전 경기는 [일반승 금지](언오버·+1.0 플핸·패스). 일반승은 피나클 공정승률 60%+ & ClubElo 130점 이상 격차 & 프로토 1.31배 이상일 때만 선택.
 - [국내/아시아 수칙]: 와이즈토토 프로토 배당 하락(↓) 방향 + 주포 결장·휴식일 차이를 우선 반영하고, 없는 경기는 절대 지어내지 마세요.
@@ -1284,7 +1284,7 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
 
 
 def fetch_nba_quant_projection(events: list) -> str:
-    """Compute simple pace/efficiency expected margin & total from ESPN NBA standings avgPointsFor/Against."""
+    """Compute home/away split efficiency, hot/cold L10 streak, and expected margin/total from ESPN NBA standings."""
     url = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
     try:
         r = requests.get(url, timeout=12)
@@ -1297,18 +1297,38 @@ def fetch_nba_quant_projection(events: list) -> str:
                 tname = (ent.get("team", {}) or {}).get("displayName", "")
                 if not tname:
                     continue
-                st = {}
+                st_val = {}
+                st_disp = {}
                 for s in ent.get("stats", []):
-                    st[s.get("name", "")] = s.get("value")
-                ppg = st.get("avgPointsFor")
-                oppg = st.get("avgPointsAgainst")
+                    nm = s.get("name", "")
+                    st_val[nm] = s.get("value")
+                    st_disp[nm] = s.get("displayValue", "")
+                ppg = st_val.get("avgPointsFor")
+                oppg = st_val.get("avgPointsAgainst")
+                win_pct = st_val.get("winPercent") or 0.5
                 if ppg is not None and oppg is not None:
-                    team_stats[tname] = (float(ppg), float(oppg))
+                    l10_str = st_disp.get("Last Ten Games", "")
+                    l10_pct = float(win_pct)
+                    m_l10 = re.match(r"(\d+)-(\d+)", l10_str)
+                    if m_l10:
+                        w10, l10 = int(m_l10.group(1)), int(m_l10.group(2))
+                        if w10 + l10 > 0:
+                            l10_pct = w10 / (w10 + l10)
+                    delta = l10_pct - float(win_pct)
+                    streak_tag = "🔥상승세" if delta >= 0.15 else ("🧊침체기" if delta <= -0.15 else "보통")
+                    team_stats[tname] = {
+                        "ppg": float(ppg),
+                        "oppg": float(oppg),
+                        "home_rec": st_disp.get("Home", ""),
+                        "road_rec": st_disp.get("Road", ""),
+                        "l10": l10_str,
+                        "streak_tag": streak_tag,
+                    }
 
         if not team_stats:
             return ""
 
-        league_avg_ppg = sum(v[0] for v in team_stats.values()) / len(team_stats)
+        league_avg_ppg = sum(v["ppg"] for v in team_stats.values()) / len(team_stats)
         lines = []
         for ev in events:
             h, a = ev["home"], ev["away"]
@@ -1316,18 +1336,66 @@ def fetch_nba_quant_projection(events: list) -> str:
             as_ = team_stats.get(a)
             if not hs or not as_:
                 continue
-            # Home-court adjusted projection (+2.2 home boost)
-            h_proj = (hs[0] + as_[1]) / 2.0 + 1.1
-            a_proj = (as_[0] + hs[1]) / 2.0 - 1.1
+            h_proj = (hs["ppg"] + as_["oppg"]) / 2.0 + 1.1
+            a_proj = (as_["ppg"] + hs["oppg"]) / 2.0 - 1.1
             tot_proj = round(h_proj + a_proj, 1)
             margin_proj = round(h_proj - a_proj, 1)
             lines.append(
-                f"- {h}(홈, 득{hs[0]:.1f}/실{hs[1]:.1f}) vs {a}(원정, 득{as_[0]:.1f}/실{as_[1]:.1f}) "
+                f"- {h}(홈 {hs['home_rec']}, L10 {hs['l10']} {hs['streak_tag']}, 득{hs['ppg']:.1f}/실{hs['oppg']:.1f}) vs "
+                f"{a}(원정 {as_['road_rec']}, L10 {as_['l10']} {as_['streak_tag']}, 득{as_['ppg']:.1f}/실{as_['oppg']:.1f}) "
                 f"=> 모델 예상: {h_proj:.1f} : {a_proj:.1f} (예상합계 {tot_proj}점, 예상마진 홈 {margin_proj:+.1f}점 | 리그평균 {league_avg_ppg*2:.1f})"
             )
         return "\n".join(lines)
     except Exception:
         return ""
+
+
+def fetch_nba_schedule_density_and_altitude(now_kst: datetime.datetime, events: list) -> str:
+    """Detect B2B, 3-in-4, 4-in-6 schedule fatigue and Denver/Utah high-altitude road trips."""
+    playing_teams = {e["home"] for e in events} | {e["away"] for e in events}
+    if not playing_teams:
+        return ""
+
+    played_days = {t: [] for t in playing_teams}
+    # Check past 6 days of ESPN NBA scoreboards
+    for d_ago in range(1, 7):
+        dt_str = (now_kst - datetime.timedelta(days=d_ago)).strftime("%Y%m%d")
+        url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={dt_str}"
+        try:
+            r = requests.get(url, timeout=8)
+            if not r.ok:
+                continue
+            for ev in r.json().get("events", []):
+                comp = (ev.get("competitions") or [{}])[0]
+                for c in comp.get("competitors", []):
+                    tname = (c.get("team", {}) or {}).get("displayName", "")
+                    if tname in played_days:
+                        played_days[tname].append(d_ago)
+        except Exception:
+            continue
+
+    lines = []
+    for ev in events:
+        h, a = ev["home"], ev["away"]
+        alt_flag = " | 🏔️고지대 원정 체력주의(덴버/유타)" if any(k in h for k in ("Denver", "Nuggets", "Utah", "Jazz")) else ""
+        parts = []
+        for role, team in (("홈", h), ("원정", a)):
+            days = sorted(set(played_days.get(team, [])))
+            b2b = 1 in days
+            cnt_3d = sum(1 for d in days if d <= 3)  # + today = in 4 days
+            cnt_5d = sum(1 for d in days if d <= 5)  # + today = in 6 days
+            rest = (days[0] - 1) if days else 3
+            flags = []
+            if b2b:
+                flags.append("B2B연전⚠️")
+            if cnt_3d >= 2:
+                flags.append("4일3경기⚠️")
+            if cnt_5d >= 3:
+                flags.append("6일4경기🚨")
+            flag_str = ", ".join(flags) if flags else f"휴식 {rest}일(양호)"
+            parts.append(f"{team}({role}: {flag_str})")
+        lines.append(f"- {' vs '.join(parts)}{alt_flag}")
+    return "\n".join(lines)
 
 
 def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetime, win_end: datetime.datetime, chat_id: str) -> None:
@@ -1355,6 +1423,7 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
         teams = {e["home"] for e in chunk_evs} | {e["away"] for e in chunk_evs}
         inj = fetch_espn_nba_injuries(teams)
         b2b = fetch_fatigue_b2b("basketball", "nba", now_kst, teams)
+        sched_density = fetch_nba_schedule_density_and_altitude(now_kst, chunk_evs)
         match_details = fetch_espn_match_details("basketball", "nba", chunk_evs)
         roto_inj = fetch_rotowire_nba_injuries(teams)
         nba_proj = fetch_nba_quant_projection(chunk_evs)
@@ -1370,7 +1439,9 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
             data_block += f"\n\n[경기 1시간 전 ESPN NBA 공식 부상자 명단]\n{inj}"
         if roto_inj:
             data_block += f"\n\n[RotoWire 실시간 NBA 부상/결장 교차 검증]\n{roto_inj}"
-        if b2b:
+        if sched_density:
+            data_block += f"\n\n[NBA 누적 일정 피로도(B2B·4일3경기·6일4경기) & 고지대 원정 경고]\n{sched_density}"
+        elif b2b:
             data_block += f"\n\n[NBA 팀별 백투백(B2B) 및 휴식일 피로도]\n{b2b}"
         if standings:
             data_block += f"\n\n[NBA 팀별 시즌·홈/원정·최근10·득실차 지표]\n{standings}"
