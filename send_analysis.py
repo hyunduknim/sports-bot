@@ -287,24 +287,107 @@ def clean_telegram_text(text: str) -> str:
 def format_telegram_html(text: str) -> str:
     cleaned = clean_telegram_text(text)
     escaped = html.escape(cleaned)
+    lines = escaped.splitlines()
     out_lines = []
-    for ln in escaped.splitlines():
+    in_table = False
+    table_buf = []
+    in_conclusion = False
+    concl_buf = []
+
+    def flush_table():
+        nonlocal in_table, table_buf
+        if table_buf:
+            out_lines.append("<pre>" + "\n".join(table_buf) + "</pre>")
+            table_buf = []
+        in_table = False
+
+    def flush_conclusion():
+        nonlocal in_conclusion, concl_buf
+        if concl_buf:
+            out_lines.append("<blockquote>" + "\n".join(concl_buf) + "</blockquote>")
+            concl_buf = []
+        in_conclusion = False
+
+    label_prefixes = (
+        ("🟦 최근흐름:", "🟦 <b>최근흐름:</b>"),
+        ("🟩 시즌지표:", "🟩 <b>시즌지표:</b>"),
+        ("🟪 상대전적:", "🟪 <b>상대전적:</b>"),
+        ("🟨 동기:", "🟨 <b>동기:</b>"),
+        ("🩵 결장·선발:", "🩵 <b>결장·선발:</b>"),
+        ("💰 배당:", "💰 <b>배당:</b>"),
+        ("• 최근흐름:", "🟦 <b>최근흐름:</b>"),
+        ("• 시즌지표:", "🟩 <b>시즌지표:</b>"),
+        ("• 상대전적:", "🟪 <b>상대전적:</b>"),
+        ("• 동기:", "🟨 <b>동기:</b>"),
+        ("• 결장·선발:", "🩵 <b>결장·선발:</b>"),
+        ("• 배당:", "💰 <b>배당:</b>"),
+    )
+
+    for ln in lines:
         s = ln.strip()
+
+        # Table block handling ([분석표] ... [/분석표] or consecutive '|' rows)
+        if s in ("[분석표]", "📊 [분석표]"):
+            flush_conclusion()
+            in_table = True
+            continue
+        if s == "[/분석표]":
+            flush_table()
+            continue
+        if in_table:
+            if "|" in s and not s.startswith(("🟦", "🟩", "🟪", "🟨", "🩵", "💰", "💎", "🌿", "•", "[")):
+                table_buf.append(s)
+                continue
+            else:
+                flush_table()
+
         if not s:
+            flush_conclusion()
             out_lines.append("")
             continue
-        if s.startswith(("🏀", "🏒", "⚽", "🏟️", "📊", "🎯", "💎", "🔥", "📌", "⏰")):
+
+        # Multi-line detailed 최종결론 blockquote
+        if s.startswith(("💎 최종결론:", "• 최종결론:", "최종결론:")):
+            flush_conclusion()
+            body = re.sub(r"^(?:💎|•)?\s*최종결론\s*:\s*", "", s)
+            concl_buf = [f"💎 <b><u>최종결론</u></b>\n{body}" if body else "💎 <b><u>최종결론</u></b>"]
+            in_conclusion = True
+            continue
+
+        if in_conclusion:
+            if "최종 추천픽" in s or (s.startswith("[") and "vs" in s) or s.startswith(("⚪", "①", "②", "③", "🏀", "🏒", "⚽", "🏟️", "🎯", "⏰")):
+                flush_conclusion()
+            else:
+                concl_buf.append(s)
+                continue
+
+        if s.startswith(("🏀", "🏒", "⚽", "🏟️", "📊", "🎯", "🔥", "📌", "⏰")):
             out_lines.append(f"<b>{s}</b>")
         elif s.startswith(("①", "②", "③")):
             out_lines.append(f"<b><u>{s}</u></b>")
         elif s.startswith("[") and "vs" in s:
-            out_lines.append(f"<b>{s}</b>")
+            m_h = re.match(r"(\[[^\]]+\])\s*(.+)", s)
+            if m_h:
+                out_lines.append(f"━━━━━━━━━━━━━━━\n<code>{m_h.group(1)}</code> <b><u>{m_h.group(2)}</u></b>")
+            else:
+                out_lines.append(f"━━━━━━━━━━━━━━━\n<b><u>{s}</u></b>")
         elif "최종 추천픽" in s:
             out_lines.append(f"<blockquote><b>{s}</b></blockquote>")
         elif s.startswith(("- 1폴더:", "- 2폴더:", "- 3폴더:", "1폴더:", "2폴더:", "3폴더:")):
             out_lines.append(f"<blockquote><b>{s}</b></blockquote>")
         else:
-            out_lines.append(ln)
+            matched_lbl = False
+            for raw_p, styled_p in label_prefixes:
+                if s.startswith(raw_p):
+                    rest = s[len(raw_p):].strip()
+                    out_lines.append(f"{styled_p} {rest}")
+                    matched_lbl = True
+                    break
+            if not matched_lbl:
+                out_lines.append(ln)
+
+    flush_table()
+    flush_conclusion()
     return "\n".join(out_lines)
 
 
@@ -1237,13 +1320,20 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 • 기준: 프로토 1.31배+ & 모델·샤프 일치 경기만 엄선 (애매하면 과감히 ⚪ 패스)
 
 [종목 | 한국시간] 홈팀(홈) vs 원정팀(원정)
-• 최근흐름: 양 팀 최근 5~10경기 폼·핫/콜드·연승/연패 핵심 1줄
-• 시즌지표: 홈/원정 성적·득실·xG/Dixon-Coles·SAT%/PDO·예상점수 핵심 1줄
-• 상대전적: 최근 맞대결(H2H) 전적·상성 1줄
-• 동기: 순위/토너먼트/휴식일·B2B·누적피로·일정 동기부여 1줄
-• 결장·선발: 경기 1시간 전 확정 선발·골리·핵심 부상자(Out/Questionable) 1줄
-• 배당: 베트맨 프로토 배당(1.31배+) | 피나클 샤프 흐름(🔥하락·공정승률%) 1줄
-• 최종결론: 위 근거를 종합한 핵심 승부처·리스크 1~2줄 요약
+[분석표]
+구분     | 홈팀      | 원정팀
+최근폼   | (최근5~10)| (최근5~10)
+득실/xG  | (핵심수치)| (핵심수치)
+피로/부상| (휴식/결장)| (휴식/결장)
+배당/공정| (프로토/%) | (프로토/%)
+[/분석표]
+🟦 최근흐름: 양 팀 최근 5~10경기 폼·핫/콜드·연승/연패 핵심 1줄
+🟩 시즌지표: 홈/원정 성적·득실·xG/Dixon-Coles·SAT%/PDO·모델 예상점수 핵심 1줄
+🟪 상대전적: 최근 맞대결(H2H) 전적 및 상성 핵심 1줄
+🟨 동기: 순위·토너먼트·B2B·4일3경기/6일4경기·고지대·동기부여 핵심 1줄
+🩵 결장·선발: 경기 1시간 전 확정 선발·골리·핵심 부상자(Out/Questionable) 1줄
+💰 배당: 베트맨 프로토 배당(1.31배+) | 피나클 오프닝→현재 흐름(🔥하락·공정승률%) 1줄
+💎 최종결론: (여기는 아주 자세하게 4~5문장으로!) ① 양 팀 전술 상성과 예상 경기 시나리오(초반 흐름·승부처) ② 일반승·핸디캡·언오버 3유형 비교 시 왜 다른 유형보다 이 픽이 우월한지 ③ 가장 주의할 반전 리스크 1가지와 이를 감안해도 기대값(+EV)·적중 확률이 가장 높은 핵심 근거를 깊이 있게 서술
 🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 추천] + 픽 내용 + (신뢰도 OO%) + 배지(🟢/🟡/🟣)
 
 6) 주의: 이 메시지 안에 조합은 넣지 마세요 (2경기 이상 추천픽이 나오면 마지막에 별도 조합 메시지로 발송합니다).
@@ -1285,7 +1375,7 @@ def extract_picks_summary(analysis_text: str) -> str:
         if "vs" in ln and ln.startswith("["):
             cur_match = ln
             cur_line = ""
-        elif "라인/배당" in ln or ln.startswith("• 배당"):
+        elif "라인/배당" in ln or ln.startswith(("• 배당", "💰 배당")):
             cur_line = ln
         elif "최종 추천픽" in ln:
             if "관망" in ln or "패스" in ln:
