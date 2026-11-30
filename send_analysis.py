@@ -1121,7 +1121,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 - [관망(패스) 제한 및 생략 수칙]: 패스를 남발하지 마세요! 5경기 이상일 때도 진짜 50:50 함정 경기 최대 1~2경기(약 20% 이내)만 패스하고, 4경기 이하일 때는 가능하면 전 경기 최선 픽을 제시하세요(극단적 변수 경기 최대 1경기만 패스). 패스하기로 한 경기는 본문에 분석글이나 추천픽을 절대 쓰지 말고 완전히 생략한 뒤, 맨 아래 1줄로만 '⚪ 금일 패스: 홈팀 vs 원정팀 (사유)'라고 짧게 남기세요.
 - [최소 배당 1.31배 & 유형 균형]: 베트맨 프로토 배당 기준 1.30배 이하 극저배당 일반승은 절대 추천하지 마세요! [1.31배 이상 일반승], [안전 핸디캡], [근거 확실한 언오버]를 적절히 균형 배분하세요.
 - [피나클 샤프 자금 & 공정승률 최우선]: 피나클 무수수료 공정승률(fairOdds) 60% 이상이면서 오프닝 대비 배당이 하락(🔥샤프배당하락)하고, 프로토 배당이 1.31배 이상인 경기를 최우선 ⭐ S급 주력으로 선정하세요. 샤프 흐름에 역행하는 억지 역배는 금지합니다.
-- [NBA 수칙]: 백투백(B2B) 팀 상대 휴식 우위 팀은 [1.31배 이상 일반승] 최우선! NBA 컵 기간 약팀 대량 플핸(+9.5 이상) 금지, 원정 -7.5 이상 대량 마핸 금지. 경기 1시간 전 공식 부상자 명단과 수비/페이스 기반 언더 적극 활용.
+- [NBA 스나이퍼 고적중 수칙 (대개편)]: NBA는 50:50 동전 던지기 핸디캡이 많으므로 절대 억지로 전 경기를 픽하지 마세요! 핵심 에이스가 Questionable/GTD로 불확실하거나 피나클 배당 흐름이 엇갈리는 경기는 과감하게 [⚪ 금일 패스](NBA는 최대 40~50%까지 패스 허용!) 처리하고 진짜 확실한 경기만 정밀 타격하세요. ① [대량 마핸 금지]: 홈·원정 불문 [-9.5 이상 대량 마핸]은 실증 적중률 45.5% 지뢰 구간이므로 원칙적 금지! ② [언더 최우선 공략]: 10점차 이상 빅스프레드 경기(언더 61.4%), 백투백(B2B) 피로 경기, 핵심 득점원 결장 경기, 자체 모델 예상 총점이 프로토 기준점보다 4점 이상 낮은 경기는 [언더 🟡]를 최우선 주력으로 공략하세요. ③ [일반승 엄선]: 일반승은 [피나클 공정승률 63% 이상] + [프로토 1.31배 이상] + [휴식·부상 우위 또는 🔥샤프배당하락] 3가지가 모두 맞을 때만 선택하세요.
 - [NHL 수칙]: 이기고도 틀리는 [-1.5 마핸] 원칙적 금지! 피나클 샤프 배당 하락 + 공정승률 우위 팀의 [1.31배 이상 일반승], 기준점 6.5에서는 무리한 오버보다 [6.5 언더] 우선 검토, 경기 1시간 전 선발 골리·PP%/PK% 근거 반영.
 - [해외축구·유로파·컨퍼런스 수칙]: 1골 실점으로 무너지기 쉬운 [-1.0 이상 마핸]은 가급적 피하고, [1.31배 이상 일반승], [언오버(Understat xG/xGA 반영)], [+1.0 플핸] 위주로 공략하세요. 특히 유로파리그·컨퍼런스리그는 경기 1시간 전 [확정선발]에서 빅클럽의 주말 리그 대비 주전 로테이션(후보 대거 투입) 여부와 동유럽·북유럽 장거리 원정 변수를 최우선 점검하고, 로테이션·장거리 원정 경기는 강팀 일반승/마핸을 피하고 언오버·+1.0 플핸으로 공략하세요. Dixon-Coles 무승부 확률 26% 이상 접전 경기는 [일반승 금지](언오버·+1.0 플핸·패스). 일반승은 피나클 공정승률 60%+ & ClubElo 130점 이상 격차 & 프로토 1.31배 이상일 때만 선택.
 - [국내/아시아 수칙]: 와이즈토토 프로토 배당 하락(↓) 방향 + 주포 결장·휴식일 차이를 우선 반영하고, 없는 경기는 절대 지어내지 마세요.
@@ -1283,6 +1283,53 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
         save_history(history)
 
 
+def fetch_nba_quant_projection(events: list) -> str:
+    """Compute simple pace/efficiency expected margin & total from ESPN NBA standings avgPointsFor/Against."""
+    url = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
+    try:
+        r = requests.get(url, timeout=12)
+        if not r.ok:
+            return ""
+        data = r.json()
+        team_stats = {}
+        for grp in data.get("children", []):
+            for ent in (grp.get("standings", {}) or {}).get("entries", []):
+                tname = (ent.get("team", {}) or {}).get("displayName", "")
+                if not tname:
+                    continue
+                st = {}
+                for s in ent.get("stats", []):
+                    st[s.get("name", "")] = s.get("value")
+                ppg = st.get("avgPointsFor")
+                oppg = st.get("avgPointsAgainst")
+                if ppg is not None and oppg is not None:
+                    team_stats[tname] = (float(ppg), float(oppg))
+
+        if not team_stats:
+            return ""
+
+        league_avg_ppg = sum(v[0] for v in team_stats.values()) / len(team_stats)
+        lines = []
+        for ev in events:
+            h, a = ev["home"], ev["away"]
+            hs = team_stats.get(h)
+            as_ = team_stats.get(a)
+            if not hs or not as_:
+                continue
+            # Home-court adjusted projection (+2.2 home boost)
+            h_proj = (hs[0] + as_[1]) / 2.0 + 1.1
+            a_proj = (as_[0] + hs[1]) / 2.0 - 1.1
+            tot_proj = round(h_proj + a_proj, 1)
+            margin_proj = round(h_proj - a_proj, 1)
+            lines.append(
+                f"- {h}(홈, 득{hs[0]:.1f}/실{hs[1]:.1f}) vs {a}(원정, 득{as_[0]:.1f}/실{as_[1]:.1f}) "
+                f"=> 모델 예상: {h_proj:.1f} : {a_proj:.1f} (예상합계 {tot_proj}점, 예상마진 홈 {margin_proj:+.1f}점 | 리그평균 {league_avg_ppg*2:.1f})"
+            )
+        return "\n".join(lines)
+    except Exception:
+        return ""
+
+
 def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetime, win_end: datetime.datetime, chat_id: str) -> None:
     history = load_history()
     sent_ids = get_sent_event_ids(history)
@@ -1290,48 +1337,64 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
     if not events:
         return
 
-    teams = {e["home"] for e in events} | {e["away"] for e in events}
     eids = [e["id"] for e in events]
     kickoff_str = events[0]["dt_kst"].strftime("%H:%M")
     date_str = now_kst.strftime("%Y-%m-%d")
 
     wisetoto = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
     sgo = fetch_sportsgameodds("NBA", win_start - datetime.timedelta(minutes=30), win_end + datetime.timedelta(minutes=30))
-    inj = fetch_espn_nba_injuries(teams)
-    b2b = fetch_fatigue_b2b("basketball", "nba", now_kst, teams)
     standings = fetch_espn_standings("basketball", "nba")
-    match_details = fetch_espn_match_details("basketball", "nba", events)
-    roto_inj = fetch_rotowire_nba_injuries(teams)
     nba_refs = fetch_nba_referees()
 
-    data_block = "[경기 시작 약 1시간 전 NBA 대상 경기]\n" + "\n".join(e["line"] for e in events)
-    if wisetoto:
-        data_block += f"\n\n[베트맨 프로토 승부식 공식 배당표 - 최우선 기준]\n{wisetoto}"
-    if sgo:
-        data_block += f"\n\n[SportsGameOdds 피나클/해외 배당 & 샤프 배당 하락 흐름]\n{sgo}"
-    if inj:
-        data_block += f"\n\n[경기 1시간 전 ESPN NBA 공식 부상자 명단]\n{inj}"
-    if b2b:
-        data_block += f"\n\n[NBA 팀별 백투백(B2B) 및 휴식일 피로도]\n{b2b}"
-    if standings:
-        data_block += f"\n\n[NBA 팀별 시즌·홈/원정·최근10·득실차 지표]\n{standings}"
-    if match_details:
-        data_block += f"\n\n[경기별 최근 폼·상대전적(H2H)·부상 세부 리포트]\n{match_details}"
-    if roto_inj:
-        data_block += f"\n\n[RotoWire 실시간 NBA 부상/결장 교차 검증]\n{roto_inj}"
-    if nba_refs:
-        data_block += f"\n\n[NBA 오늘의 공식 심판 배정 (언오버·파울 성향 참고)]\n{nba_refs}"
+    chunk_size = 5
+    total_chunks = (len(events) + chunk_size - 1) // chunk_size
+    all_picks_blocks = []
 
-    title = f"⏰🏀 [{date_str} {kickoff_str} 경기] 1시간 전 최종 NBA 분석"
-    res = call_gemini_matches(
-        title,
-        "경기 시작 1시간 전 최종 확정 부상자 명단과 피나클 샤프 배당 하락/공정승률, 베트맨 프로토 배당, 백투백 피로도를 종합해 적중률 최우선으로 분석하세요.",
-        data_block,
-    )
-    send_telegram_message(res, chat_id, use_html=True)
-    sync_dashboard_from_analysis(res, "NBA", now_kst, wisetoto)
+    for idx in range(total_chunks):
+        chunk_evs = events[idx * chunk_size : (idx + 1) * chunk_size]
+        teams = {e["home"] for e in chunk_evs} | {e["away"] for e in chunk_evs}
+        inj = fetch_espn_nba_injuries(teams)
+        b2b = fetch_fatigue_b2b("basketball", "nba", now_kst, teams)
+        match_details = fetch_espn_match_details("basketball", "nba", chunk_evs)
+        roto_inj = fetch_rotowire_nba_injuries(teams)
+        nba_proj = fetch_nba_quant_projection(chunk_evs)
 
-    picks_sum = extract_picks_summary(res)
+        data_block = f"[경기 시작 약 1시간 전 NBA 대상 경기 ({idx + 1}/{total_chunks})]\n" + "\n".join(e["line"] for e in chunk_evs)
+        if wisetoto:
+            data_block += f"\n\n[베트맨 프로토 승부식 공식 배당표 - 최우선 기준]\n{wisetoto}"
+        if sgo:
+            data_block += f"\n\n[SportsGameOdds 피나클/해외 배당 & 샤프 배당 하락 흐름]\n{sgo}"
+        if nba_proj:
+            data_block += f"\n\n[NBA 자체 퀀트 모델 예상 스코어·합계·마진 (언오버 기준점 대조 필수)]\n{nba_proj}"
+        if inj:
+            data_block += f"\n\n[경기 1시간 전 ESPN NBA 공식 부상자 명단]\n{inj}"
+        if roto_inj:
+            data_block += f"\n\n[RotoWire 실시간 NBA 부상/결장 교차 검증]\n{roto_inj}"
+        if b2b:
+            data_block += f"\n\n[NBA 팀별 백투백(B2B) 및 휴식일 피로도]\n{b2b}"
+        if standings:
+            data_block += f"\n\n[NBA 팀별 시즌·홈/원정·최근10·득실차 지표]\n{standings}"
+        if match_details:
+            data_block += f"\n\n[경기별 최근 폼·상대전적(H2H)·부상 세부 리포트]\n{match_details}"
+        if nba_refs:
+            data_block += f"\n\n[NBA 오늘의 공식 심판 배정 (언오버·파울 성향 참고)]\n{nba_refs}"
+
+        part_tag = f" ({idx + 1}/{total_chunks}부)" if total_chunks > 1 else ""
+        title = f"⏰🏀 [{date_str} {kickoff_str} NBA{part_tag}] 1시간 전 스나이퍼 정밀 분석"
+        res = call_gemini_matches(
+            title,
+            "NBA 스나이퍼 고적중 모드: 억지 픽 절대 금지! 에이스 Questionable 불확실 경기·50:50 접전은 과감히 패스하고, -9.5 이상 대량 마핸은 금지하세요. 자체 모델 예상 총점과 베트맨 기준점을 비교한 [언더]와 피나클 공정승률 63%+·휴식 우위 [1.31배 이상 일반승] 위주로 정밀 선별하세요.",
+            data_block,
+        )
+        send_telegram_message(res, chat_id, use_html=True)
+        sync_dashboard_from_analysis(res, "NBA", now_kst, wisetoto)
+        ps = extract_picks_summary(res)
+        if ps:
+            all_picks_blocks.append(ps)
+        if idx + 1 < total_chunks:
+            time.sleep(3)
+
+    picks_sum = "\n\n".join(all_picks_blocks)
     history = load_history()
     history.append(
         {
