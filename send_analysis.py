@@ -467,11 +467,13 @@ def fetch_espn_nba_injuries(playing_teams: set) -> str:
 
 def fetch_nhl_official_advanced(playing_teams: set) -> str:
     out = []
+    standings_map = {}
     try:
         r = requests.get("https://api-web.nhle.com/v1/standings/now", timeout=15)
         if r.ok:
             for st in r.json().get("standings", []):
                 t_name = (st.get("teamName") or {}).get("default", "")
+                t_abbr = (st.get("teamAbbrev") or {}).get("default", "")
                 if playing_teams and not any(
                     pt.lower() in t_name.lower() or t_name.lower() in pt.lower()
                     for pt in playing_teams
@@ -480,12 +482,13 @@ def fetch_nhl_official_advanced(playing_teams: set) -> str:
                 gp = st.get("gamesPlayed", 1) or 1
                 gf_pg = round((st.get("goalFor", 0) or 0) / gp, 2)
                 ga_pg = round((st.get("goalAgainst", 0) or 0) / gp, 2)
+                standings_map[t_name] = (gf_pg, ga_pg, t_abbr)
                 hw, hl, ho = st.get("homeWins", 0), st.get("homeLosses", 0), st.get("homeOtLosses", 0)
                 rw, rl, ro = st.get("roadWins", 0), st.get("roadLosses", 0), st.get("roadOtLosses", 0)
                 l10w, l10l, l10o = st.get("l10Wins", 0), st.get("l10Losses", 0), st.get("l10OtLosses", 0)
                 stk = f"{st.get('streakCode', '')}{st.get('streakCount', '')}"
                 out.append(
-                    f"- {t_name}: 홈({hw}-{hl}-{ho}) 원정({rw}-{rl}-{ro}) | 최근10({l10w}-{l10l}-{l10o}) 연속:{stk} | 평균득점 {gf_pg} / 평균실점 {ga_pg}"
+                    f"- {t_name}: 홈({hw}-{hl}-{ho}) 원정({rw}-{rl}-{ro}) | L10({l10w}-{l10l}-{l10o}) 연속:{stk} | 득{gf_pg}/실{ga_pg}"
                 )
     except Exception as e:
         print(f"NHL official standings error: {e}", flush=True)
@@ -506,14 +509,48 @@ def fetch_nhl_official_advanced(playing_teams: set) -> str:
                     continue
                 pp = round((row.get("powerPlayPct") or 0) * 100, 1)
                 pk = round((row.get("penaltyKillPct") or 0) * 100, 1)
-                sf = round(row.get("shotsForPerGame") or 0, 1)
-                sa = round(row.get("shotsAgainstPerGame") or 0, 1)
-                pp_lines.append(f"- {t_name}: PP {pp}% / PK {pk}% | 슈팅 {sf} / 피슈팅 {sa}")
+                sf = float(row.get("shotsForPerGame") or 0)
+                sa = float(row.get("shotsAgainstPerGame") or 0)
+                gf_pg = float(row.get("goalsForPerGame") or 0)
+                ga_pg = float(row.get("goalsAgainstPerGame") or 0)
+                sat_pct = round((sf / (sf + sa)) * 100, 1) if (sf + sa) > 0 else 50.0
+                sh_pct = (gf_pg / sf * 100.0) if sf > 0 else 10.0
+                sv_pct = (1.0 - ga_pg / sa) * 100.0 if sa > 0 else 90.0
+                pdo = round(sh_pct + sv_pct, 1)
+                pdo_tag = "⚠️행운거품(회귀주의)" if pdo >= 102.0 else ("🔥불운반등기대" if pdo <= 98.0 else "정상")
+                pp_lines.append(
+                    f"- {t_name}: PP {pp}%/PK {pk}% | 슈팅점유(SAT%) {sat_pct}% ({sf:.1f}:{sa:.1f}) | PDO {pdo}({pdo_tag})"
+                )
             if pp_lines:
-                out.append("\n[NHL 특수팀(파워플레이/페널티킬) 및 슈팅 지표]")
+                out.append("\n[NHL 특수팀 · 슈팅점유율(SAT%) · 행운거품(PDO)]")
                 out.extend(pp_lines)
     except Exception as e:
         print(f"NHL special teams error: {e}", flush=True)
+
+    try:
+        r3 = requests.get(
+            "https://api.nhle.com/stats/rest/en/goalie/summary?sort=wins&limit=70",
+            timeout=12,
+        )
+        if r3.ok:
+            g_lines = []
+            abbrs = {v[2] for v in standings_map.values() if v[2]}
+            for row in r3.json().get("data", []):
+                t_ab = row.get("teamAbbrevs", "")
+                if abbrs and not any(ab in t_ab for ab in abbrs):
+                    continue
+                gp = row.get("gamesPlayed", 0) or 0
+                if gp < 3:
+                    continue
+                nm = row.get("goalieFullName", "")
+                sv = round((row.get("savePct") or 0) * 100, 1)
+                gaa = round(row.get("goalsAgainstAverage") or 0, 2)
+                g_lines.append(f"- {t_ab} {nm}: {gp}경기 SV% {sv}% / GAA {gaa}")
+            if g_lines:
+                out.append("\n[NHL 팀별 주요 골리 SV% · GAA (백업 여부 대조)]")
+                out.extend(g_lines[:24])
+    except Exception:
+        pass
 
     return "\n".join(out)
 
@@ -884,6 +921,73 @@ def fetch_understat_xg(league_codes: set, playing_teams: set) -> str:
     return "\n".join(out)
 
 
+
+def fetch_football_data_stats(league_labels: set, playing_teams: set) -> str:
+    """Pull free current-season match CSV from football-data.co.uk for shots, SOT, corners & home/away split."""
+    div_map = {
+        "EPL": "E0",
+        "라리가": "SP1",
+        "세리에A": "I1",
+        "분데스리가": "D1",
+        "리그1": "F1",
+        "에레디비시": "N1",
+        "EFL챔피언십": "E1",
+    }
+    now_kst = datetime.datetime.now(KST)
+    start_yr = now_kst.year if now_kst.month >= 8 else now_kst.year - 1
+    season_code = f"{str(start_yr)[2:]}{str(start_yr + 1)[2:]}"
+
+    target_divs = [div_map[lb] for lb in league_labels if lb in div_map]
+    if not target_divs and (league_labels & {"챔피언스리그", "유로파리그", "컨퍼런스리그"}):
+        target_divs = ["E0", "SP1", "I1", "D1", "F1"]
+
+    out = []
+    for div in target_divs[:5]:
+        url = f"https://www.football-data.co.uk/mmz4281/{season_code}/{div}.csv"
+        try:
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12)
+            if not r.ok or "HomeTeam" not in r.text:
+                continue
+            rows = list(csv.DictReader(io.StringIO(r.text)))
+            team_recs = {}
+            for row in rows:
+                h = (row.get("HomeTeam") or "").strip()
+                a = (row.get("AwayTeam") or "").strip()
+                if not h or not a:
+                    continue
+                try:
+                    hs, as_ = float(row.get("HS") or 0), float(row.get("AS") or 0)
+                    hst, ast = float(row.get("HST") or 0), float(row.get("AST") or 0)
+                    hc, ac = float(row.get("HC") or 0), float(row.get("AC") or 0)
+                    hg, ag = float(row.get("FTHG") or 0), float(row.get("FTAG") or 0)
+                except ValueError:
+                    continue
+                team_recs.setdefault(h, {"h": [], "a": []})["h"].append((hg, ag, hs, hst, hc))
+                team_recs.setdefault(a, {"h": [], "a": []})["a"].append((ag, hg, as_, ast, ac))
+
+            for t, splits in team_recs.items():
+                if playing_teams and not any(
+                    pt.lower() in t.lower() or t.lower() in pt.lower()
+                    for pt in playing_teams
+                ):
+                    continue
+                h_games = splits["h"][-6:]
+                a_games = splits["a"][-6:]
+                h_str = (
+                    f"홈({len(h_games)}G 득{sum(x[0] for x in h_games)/len(h_games):.1f}/실{sum(x[1] for x in h_games)/len(h_games):.1f}, 유효슈팅 {sum(x[3] for x in h_games)/len(h_games):.1f}, 코너 {sum(x[4] for x in h_games)/len(h_games):.1f})"
+                    if h_games else ""
+                )
+                a_str = (
+                    f"원정({len(a_games)}G 득{sum(x[0] for x in a_games)/len(a_games):.1f}/실{sum(x[1] for x in a_games)/len(a_games):.1f}, 유효슈팅 {sum(x[3] for x in a_games)/len(a_games):.1f}, 코너 {sum(x[4] for x in a_games)/len(a_games):.1f})"
+                    if a_games else ""
+                )
+                if h_str or a_str:
+                    out.append(f"- {t}: " + " | ".join(p for p in (h_str, a_str) if p))
+        except Exception:
+            continue
+    return "\n".join(out[:25])
+
+
 def fetch_rotowire_nba_injuries(playing_teams: set) -> str:
     url = "https://www.rotowire.com/basketball/tables/injury-report.php?team=ALL&pos=ALL"
     try:
@@ -1126,18 +1230,20 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 - [해외축구·유로파·컨퍼런스 수칙]: 1골 실점으로 무너지기 쉬운 [-1.0 이상 마핸]은 가급적 피하고, [1.31배 이상 일반승], [언오버(Understat xG/xGA 반영)], [+1.0 플핸] 위주로 공략하세요. 특히 유로파리그·컨퍼런스리그는 경기 1시간 전 [확정선발]에서 빅클럽의 주말 리그 대비 주전 로테이션(후보 대거 투입) 여부와 동유럽·북유럽 장거리 원정 변수를 최우선 점검하고, 로테이션·장거리 원정 경기는 강팀 일반승/마핸을 피하고 언오버·+1.0 플핸으로 공략하세요. Dixon-Coles 무승부 확률 26% 이상 접전 경기는 [일반승 금지](언오버·+1.0 플핸·패스). 일반승은 피나클 공정승률 60%+ & ClubElo 130점 이상 격차 & 프로토 1.31배 이상일 때만 선택.
 - [국내/아시아 수칙]: 와이즈토토 프로토 배당 하락(↓) 방향 + 주포 결장·휴식일 차이를 우선 반영하고, 없는 경기는 절대 지어내지 마세요.
 - 픽 유형 배지: 일반승/마핸은 🟢, 언오버는 🟡, 역배/플핸은 🟣, 패스는 ⚪ 관망(패스).
-5) 반드시 맨 위에 [📌 분석 방식]을 2줄로 먼저 밝힌 뒤, 각 경기마다 아래 양식대로 깊이 있는 분석글을 작성하세요:
+5) 군더더기 장문 서술은 빼고, 핵심 숫자와 근거만 한눈에 들어오게 아래 [압축 고퀄리티 양식]으로 작성하세요 (경기당 총 6~7줄 이내):
 
 📌 [오늘의 분석 방식]
-• 데이터: 경기 직전 공식 부상자·선발 골리/라인업 + 피나클 스팀 무브(🔥샤프배당하락)·공정승률 + 베트맨 프로토 배당 + 백투백/PP·PK/ClubElo·Dixon-Coles
-• 기준: 프로토 1.31배 이상 적중률 최우선, 애매한 경기는 ⚪ 관망(패스) 처리
+• 데이터: 1시간 전 확정 선발·부상·골리 + 피나클 샤프 흐름 + 프로토 배당 + 종목별 퀀트(NBA피로/예상점수 · NHL SAT%/PDO · 해축 xG/Dixon-Coles)
+• 기준: 프로토 1.31배+ & 모델·샤프 일치 경기만 엄선 (애매하면 과감히 ⚪ 패스)
 
 [종목 | 한국시간] 홈팀(홈) vs 원정팀(원정)
-• 라인/배당: 베트맨 프로토 배당(1.31배 이상) 최우선 표기 + 피나클 오프닝→현재 배당 흐름(🔥샤프배당하락) 및 무수수료 공정승률(%)
-• 핵심 수치 & 모델: 시즌·홈/원정 성적, 최근 5~10경기 폼, 득실차, 상대전적(H2H), 종목별 고급 지표(NHL PP%/PK%·슈팅 / 해축 ClubElo·Dixon-Coles 승·무·패 및 오버2.5 확률)
-• 선발·부상 & 일정 변수: 경기 1시간 전 확정 선발 라인업·공식 부상자(Out/Questionable)·선발 골리, 백투백(B2B)·휴식일 차이
-• 전술 상성 & 경기 시나리오: 양 팀 공수 템포, 득점 루트, 예상 경기 흐름과 승부처를 3~4문장으로 깊이 있게 서술
-• 리스크 체크 & 밸류 근거: 가장 주의해야 할 반전 변수 1가지 + 그럼에도 왜 이 픽이 시장 배당 대비 적중 확률과 기대값(+EV)이 가장 높은지 핵심 정리
+• 최근흐름: 양 팀 최근 5~10경기 폼·핫/콜드·연승/연패 핵심 1줄
+• 시즌지표: 홈/원정 성적·득실·xG/Dixon-Coles·SAT%/PDO·예상점수 핵심 1줄
+• 상대전적: 최근 맞대결(H2H) 전적·상성 1줄
+• 동기: 순위/토너먼트/휴식일·B2B·누적피로·일정 동기부여 1줄
+• 결장·선발: 경기 1시간 전 확정 선발·골리·핵심 부상자(Out/Questionable) 1줄
+• 배당: 베트맨 프로토 배당(1.31배+) | 피나클 샤프 흐름(🔥하락·공정승률%) 1줄
+• 최종결론: 위 근거를 종합한 핵심 승부처·리스크 1~2줄 요약
 🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 추천] + 픽 내용 + (신뢰도 OO%) + 배지(🟢/🟡/🟣)
 
 6) 주의: 이 메시지 안에 조합은 넣지 마세요 (2경기 이상 추천픽이 나오면 마지막에 별도 조합 메시지로 발송합니다).
@@ -1179,7 +1285,7 @@ def extract_picks_summary(analysis_text: str) -> str:
         if "vs" in ln and ln.startswith("["):
             cur_match = ln
             cur_line = ""
-        elif "라인/배당" in ln:
+        elif "라인/배당" in ln or ln.startswith("• 배당"):
             cur_line = ln
         elif "최종 추천픽" in ln:
             if "관망" in ln or "패스" in ln:
@@ -1631,6 +1737,7 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
 
             dc_text = fetch_clubelo_and_dixon_coles(now_kst, matchups)
             xg_text = fetch_understat_xg({label}, soc_teams)
+            fd_text = fetch_football_data_stats({label}, soc_teams)
             soc_details = fetch_espn_match_details(sp, lg, chunk_evs)
 
             data_block = f"[경기 시작 약 1시간 전 {label} 대상 경기 ({idx + 1}/{total_chunks})]\n" + "\n".join(e["line"] for e in chunk_evs)
@@ -1642,6 +1749,8 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
                 data_block += f"\n\n[ClubElo 전력 점수 & Dixon-Coles 통계 모델 확률/기대득점]\n{dc_text}"
             if xg_text:
                 data_block += f"\n\n[Understat 유럽 5대 리그 실제 기대득점(xG/xGA) & 거품/저평가 지표]\n{xg_text}"
+            if fd_text:
+                data_block += f"\n\n[Football-Data 홈/원정 분리 슈팅·유효슈팅·코너킥 지표]\n{fd_text}"
             if soc_details:
                 data_block += f"\n\n[경기 1시간 전 확정 선발 라인업·최근 5경기 폼·상대전적(H2H)]\n{soc_details}"
 
