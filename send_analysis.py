@@ -46,7 +46,8 @@ SOCCER_LEAGUES = [
 ASIA_LEAGUES = [
     ("soccer", "kor.1", "K리그1"),
     ("soccer", "kor.2", "K리그2"),
-    ("soccer", "jpn.1", "J리그"),
+    ("soccer", "jpn.1", "J1리그"),
+    ("soccer", "jpn.2", "J2리그"),
     ("soccer", "aus.1", "호주A리그"),
     ("soccer", "afc.champions", "AFC 챔피언스리그"),
 ]
@@ -2008,6 +2009,16 @@ def fetch_domestic_standings(active_text: str) -> str:
     if any(k in upper_t for k in ("KOVO여", "여자배구", "흥국생명", "GS칼텍스", "현대건설", "도로공사", "IBK기업", "페퍼저축", "SOOP", "숲 수퍼스")):
         targets.append(("V리그 여자부 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league-women/standings/"))
         targets.append(("V리그 여자부 최근 경기 결과", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league-women/"))
+    if any(k in upper_t for k in ("K리그1", "K리그", "울산HD", "전북현대", "포항스틸", "FC서울", "강원FC", "김천상무", "수원FC", "제주SK", "광주FC", "대전하나", "대구FC", "인천유나")):
+        targets.append(("K리그1 2026 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/soccer/south-korea/k-league-1/standings/"))
+    if any(k in upper_t for k in ("K리그2", "부천FC", "전남드래", "수원삼성", "서울이랜", "부산아이", "성남FC", "안산그리", "충남아산")):
+        targets.append(("K리그2 2026 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/soccer/south-korea/k-league-2/standings/"))
+    if any(k in upper_t for k in ("J1", "J리그", "가시마", "가와사키", "비셀고베", "요코하마", "히로시마", "우라와", "감바오사", "세레소", "나고야", "마치다", "도쿄")):
+        targets.append(("J1리그 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/soccer/japan/j1-league/standings/"))
+    if any(k in upper_t for k in ("J2", "니가타", "센다이", "오미야", "이와타", "쇼난", "삿포로", "사간도스", "오이타", "야마가타", "고후")):
+        targets.append(("J2리그 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/soccer/japan/j2-league/standings/"))
+    if any(k in upper_t for k in ("A리그", "호주", "맥아서", "멜버시티", "멜버빅토", "시드니FC", "웰링턴", "오클랜드", "웨스턴시", "브리즈번", "퍼스글로", "센트럴코", "애들레이")):
+        targets.append(("호주 A리그 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/soccer/australia/a-league/standings/"))
     if any(k in upper_t for k in ("ACLE", "ACL", "아챔", "비셀고베", "가와사키", "요코하마", "히로시마", "부리람", "상하이")):
         targets.append(("AFC 챔피언스리그 2026/27 실시간 순위표", "https://www.livesport.com/kr/soccer/asia/afc-champions-league/"))
 
