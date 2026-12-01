@@ -1252,9 +1252,9 @@ def extract_picks_summary(analysis_text: str) -> str:
 
 
 def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
-    # 띄엄띄엄 채점 방지: 하루 딱 2번(15시: 새벽·오전 해외 전종목 / 22시: 낮·저녁 국내·아시아) 한꺼번에 1통으로 통합 채점!
+    # 하루 딱 1번, 매일 밤 23:00 KST에 당일 종료된 전 종목(새벽·오전·낮·저녁)을 한꺼번에 1통으로 일일 통합 총결산!
     hour = now_kst.hour
-    if hour not in (15, 22):
+    if hour != 23:
         return
 
     history = load_history()
@@ -1269,7 +1269,7 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
     yest_kst = now_kst - datetime.timedelta(days=1)
     wt_y = fetch_wisetoto_by_mmdd(f"{yest_kst.month:02d}.{yest_kst.day:02d}")
     wt_t = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
-    news_kr = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 FIBA 경기 결과", max_items=10)
+    news_kr = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 아챔 경기 결과", max_items=10)
 
     today_str = now_kst.strftime("%Y-%m-%d")
     ready_items = []
@@ -1281,12 +1281,12 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
         eids = [str(e) for e in item.get("event_ids", [])]
 
         if eids:
-            # 15시/22시 통합 채점 시점에 모든 경기가 종료됐거나, 어제 날짜 배치면 포함
+            # 23시 일일 총결산 시점에 모든 경기가 종료됐거나, 이전 날짜 배치면 포함
             if all(eid in completed_map for eid in eids) or dt < today_str:
                 ready_items.append(item)
-        elif "국내" in slot:
-            if dt < today_str or hour == 22:
-                ready_items.append(item)
+        elif "국내" in slot or "아시아" in slot:
+            # 23시에는 당일 낮·저녁 국내/아챔 경기 종료 완료
+            ready_items.append(item)
         elif "남농월예" in slot:
             if dt < today_str:
                 ready_items.append(item)
@@ -1294,7 +1294,7 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
                 m_hh = re.search(r"(\d{2}):(\d{2})", slot)
                 if m_hh:
                     ko_dt = now_kst.replace(hour=int(m_hh.group(1)), minute=int(m_hh.group(2)), second=0, microsecond=0)
-                    if now_kst >= ko_dt + datetime.timedelta(hours=3):
+                    if now_kst >= ko_dt + datetime.timedelta(hours=2):
                         ready_items.append(item)
                 else:
                     ready_items.append(item)
@@ -1310,26 +1310,25 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
     all_picks_text = "\n\n".join(combined_picks_blocks)
 
     all_scores_text = (
-        "[ESPN 종료 경기 최종 스코어]\n" + ("\n".join(score_lines[:180]) if score_lines else "없음")
-        + f"\n\n[와이즈토토 어제 결과]\n{wt_y[:18000]}"
-        + f"\n\n[와이즈토토 오늘 결과]\n{wt_t[:18000]}"
-        + f"\n\n[국내/FIBA 결과 뉴스]\n{news_kr}"
+        "[ESPN 종료 경기 최종 스코어]\n" + ("\n".join(score_lines[:200]) if score_lines else "없음")
+        + f"\n\n[와이즈토토 어제 결과]\n{wt_y[:20000]}"
+        + f"\n\n[와이즈토토 오늘 결과]\n{wt_t[:20000]}"
+        + f"\n\n[국내·아시아 결과 뉴스]\n{news_kr}"
     )
 
-    slot_title = "오후 통합 총결산 (새벽·오전 전종목)" if hour == 15 else "밤 통합 총결산 (국내·아시아·저녁)"
     sys_inst = (
-        "당신은 스포츠 경기 결과 통합 채점관입니다. "
-        "제공된 [종료된 경기 최종 스코어]와 [이전 추천픽 전체 목록]을 대조하여 종료된 모든 경기를 종목별로 깔끔하게 묶어 단 1통으로 채점하세요. "
+        "당신은 스포츠 경기 결과 일일 통합 채점관입니다. "
+        "제공된 [종료된 경기 최종 스코어]와 [이전 추천픽 전체 목록]을 대조하여 하루 동안 종료된 모든 경기를 종목별로 깔끔하게 묶어 단 1통으로 총결산하세요. "
         "마크다운 기호(*, **, #)와 빨간색 이모지(🔴, 🟥)는 절대 쓰지 마세요."
     )
     prompt = (
-        f"아래 대기 중인 추천픽 전체를 [종료된 경기 최종 스코어]와 대조해 한꺼번에 통합 채점해 줘.\n"
+        f"아래 대기 중인 추천픽 전체를 [종료된 경기 최종 스코어]와 대조해 매일 밤 23시 일일 통합 총결산으로 한꺼번에 채점해 줘.\n"
         "양식:\n"
-        f"📊 [{today_str} {slot_title}]\n"
-        "(종목별로 묶어서 표시)\n"
+        f"📊 [{today_str} 23:00 일일 통합 총결산]\n"
+        "(종목별로 묶어서 표시 — 예: ⚽ 해외축구 / 🏀 NBA / 🏒 NHL / 🏟️ 국내·아시아)\n"
         "• 홈팀 vs 원정팀 (최종 스코어) | 추천픽 -> 적중⭕ 또는 낙첨❌\n"
-        "맨 마지막 줄에 전체 통합 전적과 적중률(예: 🏆 통합 전적: 12적중 3낙첨 · 적중률 80.0%)을 요약해 줘.\n"
-        "아직 결과가 확인되지 않은 경기는 억지로 채점하지 말고 제외하며, 확인된 결과가 하나도 없으면 'NONE'이라고만 답해 줘.\n\n"
+        "맨 마지막에 종목별 소계와 전체 통합 전적·적중률(예: 🏆 오늘 통합 전적: 12적중 3낙첨 · 적중률 80.0%)을 요약해 줘.\n"
+        "아직 진행 중이거나 결과가 확인되지 않은 경기는 억지로 채점하지 말고 제외하며, 확인된 결과가 하나도 없으면 'NONE'이라고만 답해 줘.\n\n"
         f"[이전 추천픽 전체 목록]\n{all_picks_text}\n\n"
         f"[종료된 경기 최종 스코어]\n{all_scores_text}"
     )
