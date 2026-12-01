@@ -309,18 +309,20 @@ def format_telegram_html(text: str) -> str:
         in_conclusion = False
 
     label_prefixes = (
-        ("🟦 최근흐름:", "🟦 <b>최근흐름:</b>"),
-        ("🟩 시즌지표:", "🟩 <b>시즌지표:</b>"),
-        ("🟪 상대전적:", "🟪 <b>상대전적:</b>"),
-        ("🟨 동기:", "🟨 <b>동기:</b>"),
-        ("🩵 결장·선발:", "🩵 <b>결장·선발:</b>"),
-        ("💰 배당:", "💰 <b>배당:</b>"),
-        ("• 최근흐름:", "🟦 <b>최근흐름:</b>"),
-        ("• 시즌지표:", "🟩 <b>시즌지표:</b>"),
-        ("• 상대전적:", "🟪 <b>상대전적:</b>"),
-        ("• 동기:", "🟨 <b>동기:</b>"),
-        ("• 결장·선발:", "🩵 <b>결장·선발:</b>"),
-        ("• 배당:", "💰 <b>배당:</b>"),
+        ("🟦 시즌기록:", "🟦 <code>시즌기록</code> <b>|</b>"),
+        ("🟩 최근 5경기 전적:", "🟩 <code>최근 5경기</code> <b>|</b>"),
+        ("🟪 상대방과 전적:", "🟪 <code>상대전적</code> <b>|</b>"),
+        ("🟨 평균 득점·실점:", "🟨 <code>평균 득실</code> <b>|</b>"),
+        ("🩵 경기내용:", "🩵 <code>경기내용</code> <b>|</b>"),
+        ("⚡ 일정·체력:", "⚡ <code>일정·체력</code> <b>|</b>"),
+        ("💰 배당:", "💰 <code>배당·샤프</code> <b>|</b>"),
+        ("• 시즌기록:", "🟦 <code>시즌기록</code> <b>|</b>"),
+        ("• 최근 5경기 전적:", "🟩 <code>최근 5경기</code> <b>|</b>"),
+        ("• 상대방과 전적:", "🟪 <code>상대전적</code> <b>|</b>"),
+        ("• 평균 득점·실점:", "🟨 <code>평균 득실</code> <b>|</b>"),
+        ("• 경기내용:", "🩵 <code>경기내용</code> <b>|</b>"),
+        ("• 일정·체력:", "⚡ <code>일정·체력</code> <b>|</b>"),
+        ("• 배당:", "💰 <code>배당·샤프</code> <b>|</b>"),
     )
 
     for ln in lines:
@@ -355,7 +357,7 @@ def format_telegram_html(text: str) -> str:
             continue
 
         if in_conclusion:
-            if "최종 추천픽" in s or (s.startswith("[") and "vs" in s) or s.startswith(("⚪", "①", "②", "③", "🏀", "🏒", "⚽", "🏟️", "🎯", "⏰")):
+            if "최종 추천픽" in s or (s.startswith("[") and "vs" in s) or s.startswith(("🥇", "🥈", "🥉", "⚪", "①", "②", "③", "🏀", "🏒", "⚽", "🏟️", "🎯", "⏰")):
                 flush_conclusion()
             else:
                 concl_buf.append(s)
@@ -372,7 +374,13 @@ def format_telegram_html(text: str) -> str:
             else:
                 out_lines.append(f"━━━━━━━━━━━━━━━\n<b><u>{s}</u></b>")
         elif "최종 추천픽" in s:
-            out_lines.append(f"<blockquote><b>{s}</b></blockquote>")
+            out_lines.append(f"<blockquote><b><u>{s}</u></b></blockquote>")
+        elif s.startswith(("🥇", "🥈", "🥉")):
+            m_rk = re.match(r"((?:🥇|🥈|🥉)\s*\d순위픽\s*:?)\s*(.+)", s)
+            if m_rk:
+                out_lines.append(f"<code>{m_rk.group(1)}</code> <b>{m_rk.group(2)}</b>")
+            else:
+                out_lines.append(f"<b>{s}</b>")
         elif s.startswith(("- 1폴더:", "- 2폴더:", "- 3폴더:", "1폴더:", "2폴더:", "3폴더:")):
             out_lines.append(f"<blockquote><b>{s}</b></blockquote>")
         else:
@@ -1322,19 +1330,24 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 [종목 | 한국시간] 홈팀(홈) vs 원정팀(원정)
 [분석표]
 구분     | 홈팀      | 원정팀
-최근폼   | (최근5~10)| (최근5~10)
-득실/xG  | (핵심수치)| (핵심수치)
-피로/부상| (휴식/결장)| (휴식/결장)
-배당/공정| (프로토/%) | (프로토/%)
+시즌기록 | (승무패)  | (승무패)
+최근5경기| (최근5전) | (최근5전)
+평균득실 | (득/실)   | (득/실)
+일정체력 | (휴식/B2B)| (휴식/B2B)
+배당공정 | (프로토/%)| (프로토/%)
 [/분석표]
-🟦 최근흐름: 양 팀 최근 5~10경기 폼·핫/콜드·연승/연패 핵심 1줄
-🟩 시즌지표: 홈/원정 성적·득실·xG/Dixon-Coles·SAT%/PDO·모델 예상점수 핵심 1줄
-🟪 상대전적: 최근 맞대결(H2H) 전적 및 상성 핵심 1줄
-🟨 동기: 순위·토너먼트·B2B·4일3경기/6일4경기·고지대·동기부여 핵심 1줄
-🩵 결장·선발: 경기 1시간 전 확정 선발·골리·핵심 부상자(Out/Questionable) 1줄
+🟦 시즌기록: 양 팀 시즌 전체·홈/원정 성적 및 순위·승률 핵심 디테일 1줄
+🟩 최근 5경기 전적: 양 팀 최근 5경기 승무패·연승/연패·핫/콜드 흐름 핵심 1줄
+🟪 상대방과 전적: 최근 맞대결(H2H) 전적 및 상성 핵심 1줄
+🟨 평균 득점·실점: 양 팀 평균 득점·실점 + 종목별 고급 수치(xG·Dixon-Coles / SAT%·PDO / 모델 예상점수) 핵심 1줄
+🩵 경기내용: 공수 전술 특징·결장자·확정 선발/골리·동기부여 핵심 1~2줄
+⚡ 일정·체력: 홈팀 일정·체력(휴식일·연전) vs 원정팀 일정·체력(B2B·4일3경기/6일4경기·장거리·고지대) 비교 1줄
 💰 배당: 베트맨 프로토 배당(1.31배+) | 피나클 오프닝→현재 흐름(🔥하락·공정승률%) 1줄
-💎 최종결론: (여기는 아주 자세하게 4~5문장으로!) ① 양 팀 전술 상성과 예상 경기 시나리오(초반 흐름·승부처) ② 일반승·핸디캡·언오버 3유형 비교 시 왜 다른 유형보다 이 픽이 우월한지 ③ 가장 주의할 반전 리스크 1가지와 이를 감안해도 기대값(+EV)·적중 확률이 가장 높은 핵심 근거를 깊이 있게 서술
-🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 추천] + 픽 내용 + (신뢰도 OO%) + 배지(🟢/🟡/🟣)
+💎 최종결론: (여기는 아주 자세하게 4~5문장으로!) ① 양 팀 전술 상성과 예상 경기 시나리오(초반 흐름·승부처) ② 일반승·핸디캡·언오버 3유형 비교 시 왜 1순위픽이 가장 우월한지 ③ 가장 주의할 반전 리스크 1가지와 이를 감안해도 적중 확률·기대값(+EV)이 가장 높은 핵심 근거를 깊이 있게 서술
+🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 추천] + 1순위 픽 내용 + (신뢰도 OO%) + 배지(🟢/🟡/🟣)
+🥇 1순위픽: [일반승/핸디캡/언오버 중 1위] 구체적 픽 + 배당 (적중확률 OO%) 🟢/🟡/🟣
+🥈 2순위픽: [일반승/핸디캡/언오버 중 2위] 구체적 픽 + 배당 (적중확률 OO%) 🟢/🟡/🟣
+🥉 3순위픽: [일반승/핸디캡/언오버 중 3위] 구체적 픽 + 배당 (적중확률 OO%) 🟢/🟡/🟣
 
 6) 주의: 이 메시지 안에 조합은 넣지 마세요 (2경기 이상 추천픽이 나오면 마지막에 별도 조합 메시지로 발송합니다).
 """
@@ -2341,27 +2354,4 @@ def update_proto_odds_json(now_kst: datetime.datetime) -> None:
                 all_matches.values(),
                 key=lambda x: (
                     str(x.get("time", "99-99 99:99")),
-                    int(x["markets"][0]["no"]) if x.get("markets") and str(x["markets"][0].get("no", "")).isdigit() else 99999,
-                ),
-            )
-            payload = {
-                "round": latest_round or "최신 회차",
-                "updated_at": now_kst.strftime("%m/%d %H:%M KST"),
-                "matches": sorted_matches,
-                "results": all_results,
-            }
-            with open(PROTO_ODDS_FILE, "w", encoding="utf-8") as f:
-                json.dump(payload, f, ensure_ascii=False, indent=2)
-    except Exception as e:
-        print(f"Proto odds JSON export error: {e}", flush=True)
-
-def main() -> None:
-    now_kst = datetime.datetime.now(KST)
-    chat_id = resolve_telegram_chat_id()
-    if not chat_id:
-        return
-
-    # 1. Grade completed batches automatically right after games finish
-    grade_finished_batches(now_kst, chat_id)
-
-    # 2. 1-hour-before-kickoff auto analysis for NBA, NHL, and Overs
+                    int(x["mar
