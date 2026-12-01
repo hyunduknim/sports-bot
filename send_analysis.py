@@ -435,8 +435,11 @@ def fetch_nhl_official_advanced(playing_teams: set) -> str:
         print(f"NHL official standings error: {e}", flush=True)
 
     try:
+        _now_nhl = datetime.datetime.now(KST)
+        _nhl_yr = _now_nhl.year if _now_nhl.month >= 8 else _now_nhl.year - 1
+        _nhl_sid = f"{_nhl_yr}{_nhl_yr + 1}"
         r2 = requests.get(
-            "https://api.nhle.com/stats/rest/en/team/summary?sort=points&limit=40",
+            f"https://api.nhle.com/stats/rest/en/team/summary?sort=points&limit=40&cayenneExp=seasonId%3D{_nhl_sid}%20and%20gameTypeId%3D2",
             timeout=15,
         )
         if r2.ok:
@@ -470,7 +473,7 @@ def fetch_nhl_official_advanced(playing_teams: set) -> str:
 
     try:
         r3 = requests.get(
-            "https://api.nhle.com/stats/rest/en/goalie/summary?sort=wins&limit=70",
+            f"https://api.nhle.com/stats/rest/en/goalie/summary?sort=wins&limit=70&cayenneExp=seasonId%3D{_nhl_sid}%20and%20gameTypeId%3D2",
             timeout=12,
         )
         if r3.ok:
@@ -967,7 +970,7 @@ def fetch_nba_referees() -> str:
 
 
 def fetch_en_news_rss(query: str, max_items: int = 8) -> str:
-    q = urllib.parse.quote(query)
+    q = urllib.parse.quote(f"{query} when:3d")
     url = f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en"
     try:
         r = requests.get(url, timeout=15)
@@ -986,7 +989,7 @@ def fetch_en_news_rss(query: str, max_items: int = 8) -> str:
 
 
 def fetch_google_news_rss(query: str, max_items: int = 8) -> str:
-    q = urllib.parse.quote(query)
+    q = urllib.parse.quote(f"{query} when:3d")
     url = f"https://news.google.com/rss/search?q={q}&hl=ko&gl=KR&ceid=KR:ko"
     try:
         r = requests.get(url, timeout=15)
@@ -1152,11 +1155,17 @@ def raw_gemini_call(sys_inst: str, prompt: str) -> str:
 
 
 def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
+    now_kst_str = datetime.datetime.now(KST).strftime("%Y년 %m월 %d일 %H:%M KST")
+    cur_yr = datetime.datetime.now(KST).year
+    season_label = f"{cur_yr}-{str(cur_yr + 1)[2:]} 시즌" if datetime.datetime.now(KST).month >= 8 else f"{cur_yr - 1}-{str(cur_yr)[2:]} 시즌"
     sys_inst = (
-        "당신은 최상위 1% 프로 스포츠 베팅 퀀트·애널리스트입니다. "
+        f"당신은 최상위 1% 프로 스포츠 베팅 퀀트·애널리스트입니다. 현재 기준 시각은 [{now_kst_str}] ({season_label})입니다. "
         "반드시 100% 한국어로만 작성하고 영어 문장이나 영어 약어 팀명(HOU, MIA 등)을 절대 쓰지 마세요. "
         "마크다운 기호(*, **, #)와 빨간색 이모지(🔴, 🟥)를 절대 사용하지 마세요. "
-        "절대로 [경기 데이터]에 없는 가상의 경기나 다른 날짜의 경기를 지어내지 마세요. 오직 제공된 실제 경기만 분석하세요."
+        "절대로 [경기 데이터]에 없는 가상의 경기나 다른 날짜의 경기를 지어내지 마세요. "
+        f"[🚨 작년/과거 시즌 기억 절대 금지]: 당신의 사전 학습 기억 속 작년(과거 시즌) 승패·순위·최근 5경기·선수 로스터를 절대로 가져다 쓰지 마세요! "
+        f"모든 시즌기록·최근 5경기·득실·상대전적은 오직 아래 [경기 데이터]에 실제로 들어온 최신 {season_label} 수치와 뉴스만 그대로 인용하고, "
+        "데이터에 없는 수치는 절대 추측하거나 꾸며내지 말고 '최신 기록 미제공(배당·뉴스 기준)'으로 표기하세요."
     )
     rules = """
 1) [경기 데이터]에 포함된 실제 경기들만 빠짐없이 심층 분석하세요.
@@ -1201,7 +1210,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 
 6) 주의: 이 메시지 안에 조합은 넣지 마세요 (2경기 이상 추천픽이 나오면 마지막에 별도 조합 메시지로 발송합니다).
 """
-    prompt = f"{title}\n{guide}\n\n{rules}\n\n[경기 데이터]\n{data_block}"
+    prompt = f"[현재 기준 날짜: {now_kst_str} | 적용 시즌: {season_label} — 과거 시즌 기억 사용 절대 금지!]\n{title}\n{guide}\n\n{rules}\n\n[경기 데이터]\n{data_block}"
     res = raw_gemini_call(sys_inst, prompt)
     if res:
         return res
@@ -1759,6 +1768,7 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
 
     for label, lg_evs in grouped_by_league.items():
         sp, lg = league_lookup[label]
+        soc_standings = fetch_espn_standings(sp, lg)
         total_chunks = (len(lg_evs) + chunk_size - 1) // chunk_size
 
         for idx in range(total_chunks):
@@ -1784,6 +1794,8 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
                 data_block += f"\n\n[Understat 유럽 5대 리그 실제 기대득점(xG/xGA) & 거품/저평가 지표]\n{xg_text}"
             if fd_text:
                 data_block += f"\n\n[Football-Data 홈/원정 분리 슈팅·유효슈팅·코너킥 지표]\n{fd_text}"
+            if soc_standings:
+                data_block += f"\n\n[{label} 현재 시즌 실시간 공식 순위표]\n{soc_standings}"
             if soc_details:
                 data_block += f"\n\n[경기 1시간 전 확정 선발 라인업·최근 5경기 폼·상대전적(H2H)]\n{soc_details}"
 
@@ -1920,29 +1932,41 @@ def process_upcoming_fiba(now_kst: datetime.datetime, win_start: datetime.dateti
 
 
 def fetch_domestic_standings(active_text: str) -> str:
-    """Fetch live KBL, WKBL, and V-League standings via Jina for domestic analysis tables."""
+    """Fetch LIVE 2026/2027 KBL, WKBL, V-League(Men/Women), K-League, and ACL standings + recent 5-game form from Livesport.com."""
     out = []
     targets = []
     upper_t = active_text.upper()
+
     if any(k in upper_t for k in ("KBL", "원주DB", "서울SK", "부산KCC", "창원LG", "수원KT", "서울삼성", "고양소노", "현대모비스", "가스공사", "정관장")):
-        targets.append(("KBL 순위표", "https://www.kbl.or.kr/record/team-rank"))
+        targets.append(("KBL 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/basketball/south-korea/kbl/standings/"))
     if any(k in upper_t for k in ("WKBL", "KB스타즈", "우리은행", "삼성생명", "신한은행", "하나은행", "BNK")):
-        targets.append(("WKBL 순위표", "https://www.wkbl.or.kr/game/rank_team.asp"))
-    if any(k in upper_t for k in ("KOVO", "V리그", "대한항공", "현대캐피탈", "KB손해", "OK저축", "한국전력", "우리카드", "삼성화재", "흥국생명", "GS칼텍스", "현대건설", "도로공사", "IBK기업", "페퍼저축", "SOOP")):
-        targets.append(("V리그 순위표", "https://kovo.co.kr/KOVO/game/v-league/standings"))
+        targets.append(("WKBL 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/basketball/south-korea/wkbl-women/standings/"))
+    if any(k in upper_t for k in ("KOVO남", "남자배구", "대한항공", "현대캐피탈", "KB손해", "KB손보", "OK저축", "한국전력", "우리카드", "삼성화재")):
+        targets.append(("V리그 남자부 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league/standings/"))
+        targets.append(("V리그 남자부 최근 경기 결과", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league/"))
+    if any(k in upper_t for k in ("KOVO여", "여자배구", "흥국생명", "GS칼텍스", "현대건설", "도로공사", "IBK기업", "페퍼저축", "SOOP", "숲 수퍼스")):
+        targets.append(("V리그 여자부 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league-women/standings/"))
+        targets.append(("V리그 여자부 최근 경기 결과", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league-women/"))
+    if any(k in upper_t for k in ("ACLE", "ACL", "아챔", "비셀고베", "가와사키", "요코하마", "히로시마", "부리람", "상하이")):
+        targets.append(("AFC 챔피언스리그 2026/27 실시간 순위표", "https://www.livesport.com/kr/soccer/asia/afc-champions-league/"))
 
     for label, url in targets:
         try:
-            raw = fetch_via_jina(url, max_chars=8000)
+            raw = fetch_via_jina(url, max_chars=12000)
             if not raw:
                 continue
             cleaned = _clean_jina_markdown(raw)
-            lines = [
-                ln.strip() for ln in cleaned.splitlines()
-                if ln.strip() and any(ch.isdigit() for ch in ln) and len(ln.strip()) <= 120
-            ]
+            lines = []
+            for ln in cleaned.splitlines():
+                s = ln.strip()
+                if not s or len(s) > 130:
+                    continue
+                if any(skip in s for skip in ("광고", "쿠키", "개인정보", "Livesport.com", "Copyright", "App Store", "Google Play", "더 많이 보기")):
+                    continue
+                if any(ch.isdigit() for ch in s) or s in ("승", "패", "무"):
+                    lines.append(s)
             if lines:
-                out.append(f"[{label}]\n" + "\n".join(lines[:22]))
+                out.append(f"[{label}]\n" + "\n".join(lines[:55]))
         except Exception:
             continue
     return "\n\n".join(out)
