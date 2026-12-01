@@ -609,11 +609,17 @@ def fetch_clubelo_and_dixon_coles(now_kst: datetime.datetime, matchups: list) ->
             if club and elo:
                 elo_rows.append((club, float(elo)))
 
+        def _norm_soc(s: str) -> str:
+            s = re.sub(r"\b(fc|afc|cf|sc|ac|city|town|united|albion|wanderers|athletic|hotspur|rovers|county)\b", "", s.lower())
+            return re.sub(r"[^a-z0-9]", "", s)
+
         def find_elo(name: str):
             nl = name.lower()
+            nn = _norm_soc(name)
             for club, val in elo_rows:
                 cl = club.lower()
-                if len(cl) >= 4 and (cl in nl or nl in cl):
+                cn = _norm_soc(club)
+                if (len(cl) >= 4 and (cl in nl or nl in cl)) or (len(cn) >= 4 and (cn in nn or nn in cn)):
                     return club, val
             return None, None
 
@@ -767,8 +773,9 @@ def fetch_espn_match_details(sport: str, league: str, events: list) -> str:
                 if t_name and starters:
                     parts.append(f"확정선발({t_name}): " + ", ".join(starters[:11]))
 
-            # Team form / recent games
-            for tf in (data.get("boxscore") or {}).get("form", []):
+            # Team form / recent games (check both boxscore.form and top-level form)
+            form_list = (data.get("boxscore") or {}).get("form") or data.get("form") or []
+            for tf in form_list:
                 t_name = (tf.get("team") or {}).get("displayName", "")
                 ev_res = [
                     f"{g.get('gameResult', '')}({g.get('score', '')})"
@@ -803,6 +810,10 @@ def fetch_espn_match_details(sport: str, league: str, events: list) -> str:
             if inj_list:
                 parts.append("경기별 부상자: " + " | ".join(inj_list))
 
+            if sport == "soccer" and not any("확정선발" in p or "부상자" in p for p in parts):
+                tn = fetch_en_news_rss(f"{ev['home']} {ev['away']} team news injury lineup", max_items=3)
+                if tn:
+                    parts.append("팀 뉴스·부상/선발 참고: " + " | ".join(ln.lstrip("- ") for ln in tn.splitlines()[:3]))
             if parts:
                 blocks.append(f"[{ev['home']} vs {ev['away']}]\n  " + "\n  ".join(parts))
         except Exception:
@@ -839,10 +850,16 @@ def fetch_understat_xg(league_codes: set, playing_teams: set) -> str:
                 continue
             raw_json = m.group(1).encode("utf-8").decode("unicode_escape")
             teams_data = json.loads(raw_json)
+            def _norm_us(s: str) -> str:
+                s = re.sub(r"\b(fc|afc|cf|sc|ac|city|town|united|albion|wanderers|athletic|hotspur|rovers|county)\b", "", s.lower())
+                return re.sub(r"[^a-z0-9]", "", s)
+
             for td in teams_data.values():
                 title = td.get("title", "")
+                tn = _norm_us(title)
                 if playing_teams and not any(
                     pt.lower() in title.lower() or title.lower() in pt.lower()
+                    or (len(tn) >= 4 and (tn in _norm_us(pt) or _norm_us(pt) in tn))
                     for pt in playing_teams
                 ):
                     continue
@@ -867,7 +884,7 @@ def fetch_understat_xg(league_codes: set, playing_teams: set) -> str:
 
 
 def fetch_football_data_stats(league_labels: set, playing_teams: set) -> str:
-    """Pull free current-season match CSV from football-data.co.uk for shots, SOT, corners & home/away split."""
+    """Pull free current-season match CSV from football-data.co.uk for Last-5 form, exact rest days, home/away split, SOT & corners."""
     div_map = {
         "EPL": "E0",
         "라리가": "SP1",
@@ -878,8 +895,13 @@ def fetch_football_data_stats(league_labels: set, playing_teams: set) -> str:
         "EFL챔피언십": "E1",
     }
     now_kst = datetime.datetime.now(KST)
+    today_date = now_kst.date()
     start_yr = now_kst.year if now_kst.month >= 8 else now_kst.year - 1
     season_code = f"{str(start_yr)[2:]}{str(start_yr + 1)[2:]}"
+
+    def _norm_fd(s: str) -> str:
+        s = re.sub(r"\b(fc|afc|cf|sc|ac|city|town|united|albion|wanderers|athletic|hotspur|rovers|county)\b", "", s.lower())
+        return re.sub(r"[^a-z0-9]", "", s)
 
     target_divs = [div_map[lb] for lb in league_labels if lb in div_map]
     if not target_divs and (league_labels & {"챔피언스리그", "유로파리그", "컨퍼런스리그"}):
@@ -897,6 +919,7 @@ def fetch_football_data_stats(league_labels: set, playing_teams: set) -> str:
             for row in rows:
                 h = (row.get("HomeTeam") or "").strip()
                 a = (row.get("AwayTeam") or "").strip()
+                dt_raw = (row.get("Date") or "").strip()
                 if not h or not a:
                     continue
                 try:
@@ -906,15 +929,39 @@ def fetch_football_data_stats(league_labels: set, playing_teams: set) -> str:
                     hg, ag = float(row.get("FTHG") or 0), float(row.get("FTAG") or 0)
                 except ValueError:
                     continue
-                team_recs.setdefault(h, {"h": [], "a": []})["h"].append((hg, ag, hs, hst, hc))
-                team_recs.setdefault(a, {"h": [], "a": []})["a"].append((ag, hg, as_, ast, ac))
+                parsed_dt = None
+                for fmt in ("%d/%m/%Y", "%d/%m/%y"):
+                    try:
+                        parsed_dt = datetime.datetime.strptime(dt_raw, fmt).date()
+                        break
+                    except ValueError:
+                        continue
+                h_res = "승" if hg > ag else ("무" if hg == ag else "패")
+                a_res = "승" if ag > hg else ("무" if ag == hg else "패")
+
+                team_recs.setdefault(h, {"h": [], "a": [], "all": []})
+                team_recs[h]["h"].append((hg, ag, hs, hst, hc))
+                team_recs[h]["all"].append((parsed_dt, h_res, f"{int(hg)}:{int(ag)}", a))
+
+                team_recs.setdefault(a, {"h": [], "a": [], "all": []})
+                team_recs[a]["a"].append((ag, hg, as_, ast, ac))
+                team_recs[a]["all"].append((parsed_dt, a_res, f"{int(ag)}:{int(hg)}", h))
 
             for t, splits in team_recs.items():
+                tn = _norm_fd(t)
                 if playing_teams and not any(
-                    pt.lower() in t.lower() or t.lower() in pt.lower()
+                    pt.lower() in t.lower() or t.lower() in pt.lower() or (len(tn) >= 4 and (tn in _norm_fd(pt) or _norm_fd(pt) in tn))
                     for pt in playing_teams
                 ):
                     continue
+                last5 = splits["all"][-5:]
+                form_str = "".join(x[1] for x in last5)
+                last5_detail = ", ".join(f"{x[1]}({x[2]} vs {x[3]})" for x in last5)
+                rest_str = ""
+                if last5 and last5[-1][0]:
+                    rest_days = (today_date - last5[-1][0]).days
+                    rest_str = f"직전경기 {last5[-1][0].strftime('%m/%d')} (휴식 {max(0, rest_days)}일)"
+
                 h_games = splits["h"][-6:]
                 a_games = splits["a"][-6:]
                 h_str = (
@@ -925,8 +972,9 @@ def fetch_football_data_stats(league_labels: set, playing_teams: set) -> str:
                     f"원정({len(a_games)}G 득{sum(x[0] for x in a_games)/len(a_games):.1f}/실{sum(x[1] for x in a_games)/len(a_games):.1f}, 유효슈팅 {sum(x[3] for x in a_games)/len(a_games):.1f}, 코너 {sum(x[4] for x in a_games)/len(a_games):.1f})"
                     if a_games else ""
                 )
-                if h_str or a_str:
-                    out.append(f"- {t}: " + " | ".join(p for p in (h_str, a_str) if p))
+                parts = [p for p in (f"최근5경기 {form_str} [{last5_detail}]" if last5 else "", rest_str, h_str, a_str) if p]
+                if parts:
+                    out.append(f"- {t}: " + " | ".join(parts))
         except Exception:
             continue
     return "\n".join(out[:25])
@@ -1039,10 +1087,22 @@ def _extract_mmdd_lines(raw: str, target_mmdd: str, domestic_only: bool = False)
     i = 0
     while i < len(lines):
         if target_mmdd in lines[i]:
-            block = " | ".join(ln.strip() for ln in lines[i : i + 7] if ln.strip())
+            buf = [lines[i].strip()]
+            j = i + 1
+            while j < len(lines) and j < i + 16:
+                s = lines[j].strip()
+                if re.match(r"^\d{4}\s+\d{2}\.\d{2}", s):
+                    break
+                if s:
+                    buf.append(s)
+                if s in ("경기전", "홈 승", "홈 패", "무승부", "언 더", "오 버", "핸디승", "핸디패", "핸디무", "적특"):
+                    j += 1
+                    break
+                j += 1
+            block = " | ".join(buf)
             if not domestic_only or any(kw in block for kw in DOMESTIC_KEYWORDS):
                 matched.append(block)
-            i += 4
+            i = max(j, i + 1)
         else:
             i += 1
     return matched
@@ -1164,8 +1224,9 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
         "마크다운 기호(*, **, #)와 빨간색 이모지(🔴, 🟥)를 절대 사용하지 마세요. "
         "절대로 [경기 데이터]에 없는 가상의 경기나 다른 날짜의 경기를 지어내지 마세요. "
         f"[🚨 작년/과거 시즌 기억 절대 금지]: 당신의 사전 학습 기억 속 작년(과거 시즌) 승패·순위·최근 5경기·선수 로스터를 절대로 가져다 쓰지 마세요! "
-        f"모든 시즌기록·최근 5경기·득실·상대전적은 오직 아래 [경기 데이터]에 실제로 들어온 최신 {season_label} 수치와 뉴스만 그대로 인용하고, "
-        "데이터에 없는 수치는 절대 추측하거나 꾸며내지 말고 '최신 기록 미제공(배당·뉴스 기준)'으로 표기하세요."
+        f"모든 시즌기록·최근 5경기·득실·상대전적은 오직 아래 [경기 데이터]에 실제로 들어온 최신 {season_label} 수치와 뉴스만 정확히 인용하세요. "
+        "[✨ '미제공' 단어 절대 금지]: 출력문에 '미제공', '최신 기록 미제공', '미표기', '정보 없음' 같은 빈칸 문구를 절대 쓰지 마세요! "
+        "특정 세부 항목(예: H2H 과거 전적이나 오프닝 배당)이 별도로 없을 때는 없는 숫자를 지어내지 말고, 대신 제공된 올 시즌 공수 지표·홈/원정 성적·전술 상성·프로토 배당 흐름 등 실제 데이터로 해당 칸을 알차고 자연스럽게 채우세요."
     )
     rules = """
 1) [경기 데이터]에 포함된 실제 경기들만 빠짐없이 심층 분석하세요.
