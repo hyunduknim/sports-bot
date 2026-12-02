@@ -1404,11 +1404,13 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
     else:
         slot_key, slot_title = "23시", "23:00 저녁·국내경기 통합 채점"
 
+    graded = ""
     if ready_items:
         yest_kst = now_kst - datetime.timedelta(days=1)
         wt_y = fetch_wisetoto_by_mmdd(f"{yest_kst.month:02d}.{yest_kst.day:02d}")
+        wt_t_dom = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}", domestic_only=True)
         wt_t = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
-        news_kr = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 아챔 경기 결과", max_items=10)
+        news_kr = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 아챔 경기 결과", max_items=12)
         score_lines = list(completed_map.values())
 
         combined_picks_blocks = [
@@ -1416,10 +1418,13 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
             for item in ready_items
         ]
         all_picks_text = "\n\n".join(combined_picks_blocks)
+        dom_live_res = fetch_domestic_standings(all_picks_text) if hour == 23 else ""
         all_scores_text = (
-            "[ESPN 종료 경기 최종 스코어]\n" + ("\n".join(score_lines[:200]) if score_lines else "없음")
-            + f"\n\n[와이즈토토 어제 결과]\n{wt_y[:20000]}"
-            + f"\n\n[와이즈토토 오늘 결과]\n{wt_t[:20000]}"
+            "[ESPN 종료 경기 최종 스코어]\n" + ("\n".join(score_lines[:220]) if score_lines else "없음")
+            + (f"\n\n[와이즈토토 오늘 국내·아시아 결과]\n{wt_t_dom[:25000]}" if wt_t_dom else "")
+            + (f"\n\n[Livesport 국내·아시아 최신 경기 결과]\n{dom_live_res[:12000]}" if dom_live_res else "")
+            + f"\n\n[와이즈토토 오늘 전체 결과(후반부)]\n{wt_t[-22000:]}"
+            + f"\n\n[와이즈토토 어제 결과]\n{wt_y[-15000:]}"
             + f"\n\n[국내·아시아 결과 뉴스]\n{news_kr}"
         )
 
@@ -1460,39 +1465,40 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
                 send_telegram_message(graded, chat_id, use_html=True)
                 save_history(history)
                 return
-            else:
-                # 23시에는 저녁경기 채점과 아래 하루 전체 통합전적을 1통에 묶어서 발송
-                pass
         elif hour != 23:
             return
     elif hour != 23:
         return
 
-    # 23시: 하루 동안(07시 해외축구 + 15시 NBA·NHL + 23시 저녁·국내) 모든 경기 통합 전적 발송
-    if hour == 23 and not tally.get("summary_sent") and tally.get("slots"):
-        slots_data = tally["slots"]
-        total_w = sum(v.get("w", 0) for v in slots_data.values())
-        total_l = sum(v.get("l", 0) for v in slots_data.values())
-        total_g = total_w + total_l
-        if total_g > 0:
-            rate = (total_w / total_g) * 100.0
-            lines = []
-            if ready_items and "graded" in locals() and graded and graded.strip() != "NONE":
-                lines.append(graded)
-                lines.append("")
-            lines.append(f"🏆 [{today_str} 하루 전체 모든 경기 통합 전적]")
-            for k, lbl in (("07시", "⚽ 07시 해외축구"), ("15시", "🏀🏒 15시 아침(NBA·NHL)"), ("23시", "🏟️ 23시 저녁·국내")):
-                if k in slots_data:
-                    sw, sl = slots_data[k].get("w", 0), slots_data[k].get("l", 0)
-                    sg = sw + sl
-                    sr = (sw / sg * 100.0) if sg > 0 else 0.0
-                    lines.append(f"• {lbl}: {sw}적중 {sl}낙첨 ({sr:.1f}%)")
-            lines.append(f"🔥 오늘 하루 총합: {total_w}적중 {total_l}낙첨 · 전체 적중률 {rate:.1f}%")
+    # 23시: 저녁·국내 채점 + 하루 전체(07시 해외축구 + 15시 NBA·NHL + 23시 저녁·국내) 통합 전적 1통 발송
+    has_graded = bool(graded and graded.strip() != "NONE" and ("적중⭕" in graded or "낙첨❌" in graded))
+    if hour == 23:
+        lines = []
+        if has_graded:
+            lines.append(graded)
+        if not tally.get("summary_sent") and tally.get("slots"):
+            slots_data = tally["slots"]
+            total_w = sum(v.get("w", 0) for v in slots_data.values())
+            total_l = sum(v.get("l", 0) for v in slots_data.values())
+            total_g = total_w + total_l
+            if total_g > 0:
+                rate = (total_w / total_g) * 100.0
+                if lines:
+                    lines.append("")
+                lines.append(f"🏆 [{today_str} 하루 전체 모든 경기 통합 전적]")
+                for k, lbl in (("07시", "⚽ 07시 해외축구"), ("15시", "🏀🏒 15시 아침(NBA·NHL)"), ("23시", "🏟️ 23시 저녁·국내")):
+                    if k in slots_data:
+                        sw, sl = slots_data[k].get("w", 0), slots_data[k].get("l", 0)
+                        sg = sw + sl
+                        sr = (sw / sg * 100.0) if sg > 0 else 0.0
+                        lines.append(f"• {lbl}: {sw}적중 {sl}낙첨 ({sr:.1f}%)")
+                lines.append(f"🔥 오늘 하루 총합: {total_w}적중 {total_l}낙첨 · 전체 적중률 {rate:.1f}%")
+                tally["summary_sent"] = True
+        if lines:
             send_telegram_message("\n".join(lines), chat_id, use_html=True)
-            tally["summary_sent"] = True
             save_history(history)
-    elif ready_items:
-        save_history(history)
+        elif ready_items:
+            save_history(history)
 
 
 def fetch_nba_quant_projection(events: list) -> str:
