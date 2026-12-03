@@ -667,6 +667,10 @@
       "07시": {
         "w": 11,
         "l": 9
+      },
+      "15시": {
+        "w": 3,
+        "l": 5
       }
     },
     "summary_sent": false
@@ -674,7 +678,7 @@
   {
     "date": "2026-12-03",
     "slot": "NBA(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910076",
       "401910077"
@@ -693,7 +697,7 @@
   {
     "date": "2026-12-03",
     "slot": "NHL(09:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892840"
     ],
@@ -702,7 +706,7 @@
   {
     "date": "2026-12-03",
     "slot": "NBA(10:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910079",
       "401910080",
@@ -716,7 +720,7 @@
   {
     "date": "2026-12-03",
     "slot": "NHL(10:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892841"
     ],
@@ -725,7 +729,7 @@
   {
     "date": "2026-12-03",
     "slot": "NBA(11:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910083"
     ],
@@ -743,7 +747,7 @@
   {
     "date": "2026-12-03",
     "slot": "NBA(12:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910084"
     ],
