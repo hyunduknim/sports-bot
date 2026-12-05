@@ -306,6 +306,46 @@ def _american_to_prob_and_dec(am_str) -> tuple[float, float]:
         return 0.0, 0.0
 
 
+def _shin_devig(dec_odds: list[float]) -> tuple[list[float], float]:
+    """Shin (1993) de-vigging (mberk/shin algorithm): removes bookmaker margin & insider bias z.
+    Returns (true_probs_list, margin_pct)."""
+    valid = [float(o) for o in dec_odds if o and float(o) > 1.0]
+    if len(valid) != len(dec_odds) or len(valid) < 2:
+        return [], 0.0
+    inv = [1.0 / o for o in valid]
+    s = sum(inv)
+    margin_pct = round((s - 1.0) * 100.0, 2)
+    if s <= 1.0:
+        return [p / s for p in inv], margin_pct
+
+    n = len(inv)
+    if n == 2:
+        # Exact analytical solution for 2-way markets
+        d = inv[0] - inv[1]
+        z = ((s - 1.0) * (d * d - s)) / (s * (d * d - 1.0)) if abs(d * d - 1.0) > 1e-12 else 0.0
+        z = max(0.0, min(0.5, z))
+    else:
+        # Fixed-point iteration for 3-way markets
+        z = 0.0
+        for _ in range(100):
+            denom = sum(math.sqrt(z * z + 4.0 * (1.0 - z) * (p * p) / s) for p in inv)
+            if denom <= 0:
+                break
+            z_new = (denom - 2.0) / (n - 2.0)
+            z_new = max(0.0, min(0.5, z_new))
+            if abs(z_new - z) < 1e-10:
+                z = z_new
+                break
+            z = z_new
+
+    probs = []
+    for p in inv:
+        val = (math.sqrt(z * z + 4.0 * (1.0 - z) * (p * p) / s) - z) / (2.0 * (1.0 - z))
+        probs.append(max(0.001, val))
+    psum = sum(probs)
+    return [p / psum for p in probs], margin_pct
+
+
 def fetch_sportsgameodds(league_ids: str, start_kst: datetime.datetime, end_kst: datetime.datetime) -> str:
     if not SPORTSGAMEODDS_KEY:
         return ""
@@ -324,21 +364,24 @@ def fetch_sportsgameodds(league_ids: str, start_kst: datetime.datetime, end_kst:
             return ""
         events = r.json().get("data", [])
         lines = []
+        market_keys = [
+            ("points-home-game-ml-home", "홈승"),
+            ("points-all-game-ml-draw", "무"),
+            ("points-away-game-ml-away", "원정승"),
+            ("points-home-game-sp-home", "홈핸디"),
+            ("points-away-game-sp-away", "원정핸디"),
+            ("points-all-game-ou-over", "오버"),
+            ("points-all-game-ou-under", "언더"),
+        ]
         for ev in events:
             teams = ev.get("teams", {})
             h_name = (teams.get("home", {}).get("names", {}) or {}).get("long", "Home")
             a_name = (teams.get("away", {}).get("names", {}) or {}).get("long", "Away")
             starts_at = (ev.get("status", {}) or {}).get("startsAt", "")
             odds = ev.get("odds", {}) or {}
-            parts = []
-            for odd_key, label in [
-                ("points-home-game-ml-home", "홈승"),
-                ("points-away-game-ml-away", "원정승"),
-                ("points-home-game-sp-home", "홈핸디"),
-                ("points-away-game-sp-away", "원정핸디"),
-                ("points-all-game-ou-over", "오버"),
-                ("points-all-game-ou-under", "언더"),
-            ]:
+
+            parsed = {}
+            for odd_key, label in market_keys:
                 o = odds.get(odd_key)
                 if not isinstance(o, dict):
                     continue
@@ -353,18 +396,59 @@ def fetch_sportsgameodds(league_ids: str, start_kst: datetime.datetime, end_kst:
                 fair_prob, fair_dec = _american_to_prob_and_dec(fair_am)
                 cur_prob, cur_dec = _american_to_prob_and_dec(cur_am)
                 open_prob, open_dec = _american_to_prob_and_dec(open_am)
+                parsed[label] = {
+                    "tag": "피나클" if pinn else "시장",
+                    "cur_dec": cur_dec,
+                    "open_dec": open_dec,
+                    "cur_prob": cur_prob,
+                    "open_prob": open_prob,
+                    "fair_prob": fair_prob,
+                    "fair_dec": fair_dec,
+                    "cur_line": cur_line,
+                    "open_line": open_line,
+                    "cur_am": cur_am,
+                }
+
+            # Run Shin de-vigging across ML (2-way or 3-way), Spread (2-way), and O/U (2-way)
+            shin_groups = [
+                ["홈승", "무", "원정승"] if "무" in parsed else ["홈승", "원정승"],
+                ["홈핸디", "원정핸디"],
+                ["오버", "언더"],
+            ]
+            for grp in shin_groups:
+                if all(k in parsed and parsed[k]["cur_dec"] > 1.0 for k in grp):
+                    s_probs, margin = _shin_devig([parsed[k]["cur_dec"] for k in grp])
+                    if s_probs:
+                        for k, sp in zip(grp, s_probs):
+                            parsed[k]["shin_prob"] = round(sp * 100.0, 1)
+                            parsed[k]["shin_fair"] = round(1.0 / sp, 2)
+                            parsed[k]["margin"] = margin
+
+            parts = []
+            for _, label in market_keys:
+                d = parsed.get(label)
+                if not d:
+                    continue
+                cur_dec, open_dec = d["cur_dec"], d["open_dec"]
+                cur_prob, open_prob = d["cur_prob"], d["open_prob"]
+                cur_line, open_line = d["cur_line"], d["open_line"]
+                shin_p = d.get("shin_prob") or d["fair_prob"]
+                shin_f = d.get("shin_fair") or d["fair_dec"]
 
                 move_tag = ""
-                if cur_dec and open_dec and (open_dec - cur_dec) >= 0.05:
-                    move_tag = f" 🔥샤프배당하락({open_dec}->{cur_dec})"
-                elif cur_line and open_line and str(cur_line) != str(open_line):
+                if cur_prob and open_prob:
+                    delta_p = round(cur_prob - open_prob, 1)
+                    if delta_p >= 2.5 or (cur_dec and open_dec and (open_dec - cur_dec) >= 0.05):
+                        move_tag = f" 🔥스팀유입({open_dec}->{cur_dec}, +{delta_p}%p)"
+                    elif delta_p <= -2.5:
+                        move_tag = f" 📉배당상승({open_dec}->{cur_dec}, {delta_p}%p)"
+                if not move_tag and cur_line and open_line and str(cur_line) != str(open_line):
                     move_tag = f" 📊라인이동({open_line}->{cur_line})"
 
-                tag = "피나클" if pinn else "시장"
-                if cur_dec or fair_prob or cur_line:
-                    info = f"{label}({tag} {cur_line} {cur_dec if cur_dec else cur_am}".strip()
-                    if fair_prob:
-                        info += f" | 공정승률 {fair_prob}%/공정배당 {fair_dec}"
+                if cur_dec or shin_p or cur_line:
+                    info = f"{label}({d['tag']} {cur_line} {cur_dec if cur_dec else d['cur_am']}".strip()
+                    if shin_p:
+                        info += f" | Shin진짜승률 {shin_p}%/적정배당 {shin_f}"
                     info += f"){move_tag}"
                     parts.append(info)
             if parts:
@@ -1236,7 +1320,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 4) [🏆 실증 연구 기반 적중률 극대화 원칙]:
 - [관망(패스) 제한 및 생략 수칙]: 패스를 남발하지 마세요! 5경기 이상일 때도 진짜 50:50 함정 경기 최대 1~2경기(약 20% 이내)만 패스하고, 4경기 이하일 때는 가능하면 전 경기 최선 픽을 제시하세요(극단적 변수 경기 최대 1경기만 패스). 패스하기로 한 경기는 본문에 분석글이나 추천픽을 절대 쓰지 말고 완전히 생략한 뒤, 맨 아래 1줄로만 '⚪ 금일 패스: 홈팀 vs 원정팀 (사유)'라고 짧게 남기세요.
 - [최소 배당 1.31배 & 유형 균형]: 베트맨 프로토 배당 기준 1.30배 이하 극저배당 일반승은 절대 추천하지 마세요! [1.31배 이상 일반승], [안전 핸디캡], [근거 확실한 언오버]를 적절히 균형 배분하세요.
-- [피나클 샤프 자금 & 공정승률 최우선]: 피나클 무수수료 공정승률(fairOdds) 60% 이상이면서 오프닝 대비 배당이 하락(🔥샤프배당하락)하고, 프로토 배당이 1.31배 이상인 경기를 최우선 ⭐ S급 주력으로 선정하세요. 샤프 흐름에 역행하는 억지 역배는 금지합니다.
+- [💰 배당 수학 분석 (Shin De-vig · EV% · 정보시차 최우선)]: ① [Shin 진짜승률 & 스팀무브]: 피나클 Shin 무수수료 진짜승률 60% 이상이면서 오프닝 대비 🔥스팀유입(+2.5%p 이상)이 붙고 프로토 1.31배 이상인 경기를 최우선 ⭐ S급 주력으로 선정하세요(샤프 역행 억지 역배 금지). ② [베트맨 정보시차(Stale Price) & 기대값(EV%)]: [기대값 EV% = (Shin진짜승률% × 베트맨배당) - 100%]를 계산해, 피나클은 급락했는데 베트맨이 덜 내린 🔥정보시차 우위(EV -5% 이상 또는 적정배당 근접) 픽에 가산점을 주고, 베트맨이 과도하게 깎아놓은 손해 배당(EV -12% 이하)은 언오버·플핸으로 우회하세요.
 - [NBA 스나이퍼·Super Scanner 고적중 수칙]: NBA는 50:50 동전 던지기 핸디캡이 많으므로 절대 억지로 전 경기를 픽하지 마세요! ① [Super Scanner 만장일치 필수]: 자체 NBA 예상 모델(예상 마진·합계·홈/원정 폼·핫/콜드 스트릭)과 피나클 샤프 흐름(공정승률·배당하락)이 **같은 방향**일 때만 픽을 내고, 두 신호가 엇갈리거나 에이스가 Questionable로 불확실하면 과감하게 [⚪ 금일 패스](최대 40~50% 패스 허용!) 처리하세요. ② [대량 마핸 금지]: 홈·원정 불문 [-9.5 이상 대량 마핸]은 실증 적중률 45.5% 지뢰 구간이므로 원칙적 금지! ③ [누적 피로·고지대 원정 반영]: 단순 B2B뿐 아니라 [6일 4경기(4-in-6) / 4일 3경기(3-in-4)] 강행군 팀과 [덴버·유타 고지대 원정] 팀은 승·마핸을 피하고 상대팀 일반승(1.31배+) 또는 [언더 🟡]를 우선 공략하세요. ④ [언더 & 일반승 엄선]: 빅스프레드(10점차+)·B2B·4-in-6·주포 결장·모델 예상 총점이 기준점보다 4점 이상 낮은 경기는 [언더 🟡] 최우선! 일반승은 [피나클 공정승률 63%+] + [프로토 1.31배+] + [모델·샤프 만장일치] 3박자 충족 시에만 선택하세요.
 - [NHL 피나클·퀀트 일치 수칙]: NHL은 피나클 샤프 배당 정확도가 가장 높은 종목입니다! ① [피나클 역행 절대 금지]: 자체 분석(골리 SV%/GAA·SAT%·PDO·PP%/PK%)과 **피나클 배당 흐름(오프닝→현재 하락 방향·공정승률)**이 서로 엇갈리면 절대 픽하지 말고 과감히 [⚪ 금일 패스] 처리하세요. ② [-1.5 마핸 원칙적 금지]: 일반승은 [피나클 공정승률 60%+ & 피나클 배당 하락(🔥샤프배당하락) & 프로토 1.31배+] 3박자가 모두 맞을 때만 선택하세요(피나클 배당이 상승·역행 중인 정배는 패스). ③ [언더 함정 차단]: 평균 실점 3.3골 이상 다실점 팀이거나 백업 골리(GAA 3.2+ / SV% 89% 미만) 출전 경기, 피나클 오버 배당이 하락 중인 경기에서는 습관적인 [6.5 언더] 절대 금지! 언더는 양 팀 주전 골리 + 수비 지표 + 피나클 언더 흐름이 모두 일치할 때만 선택하세요.
 - [해외축구·유로파·컨퍼런스 수칙]: 1골 실점으로 무너지기 쉬운 [-1.0 이상 마핸]은 가급적 피하고, [1.31배 이상 일반승], [언오버(Understat xG/xGA 반영)], [+1.0 플핸] 위주로 공략하세요. 특히 유로파리그·컨퍼런스리그는 경기 1시간 전 [확정선발]에서 빅클럽의 주말 리그 대비 주전 로테이션(후보 대거 투입) 여부와 동유럽·북유럽 장거리 원정 변수를 최우선 점검하고, 로테이션·장거리 원정 경기는 강팀 일반승/마핸을 피하고 언오버·+1.0 플핸으로 공략하세요. Dixon-Coles 무승부 확률 26% 이상 접전 경기는 [일반승 금지](언오버·+1.0 플핸·패스). 일반승은 피나클 공정승률 60%+ & ClubElo 130점 이상 격차 & 프로토 1.31배 이상일 때만 선택.
@@ -1263,7 +1347,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 🟨 평균 득점·실점: 양 팀 평균 득점·실점 + 종목별 고급 수치(xG·Dixon-Coles / SAT%·PDO / 모델 예상점수) 핵심 1줄
 🩵 경기내용: 공수 전술 특징·결장자·확정 선발/골리·동기부여 핵심 1~2줄
 ⚡ 일정·체력: 홈팀 일정·체력(휴식일·연전) vs 원정팀 일정·체력(B2B·4일3경기/6일4경기·장거리·고지대) 비교 1줄
-💰 배당: 베트맨 프로토 배당(1.31배+) | 피나클 오프닝→현재 흐름(🔥하락·공정승률%) 1줄
+💰 배당: 베트맨 프로토 배당(1.31배+) | 피나클 Shin 진짜승률%·적정배당·스팀무브(±%p) | 기대값(EV%)·정보시차 판정 1줄
 💎 최종결론: (여기는 아주 자세하게 4~5문장으로!) ① 양 팀 전술 상성과 예상 경기 시나리오(초반 흐름·승부처) ② 일반승·핸디캡·언오버 3유형 비교 시 왜 1순위픽이 가장 우월한지 ③ 가장 주의할 반전 리스크 1가지와 이를 감안해도 적중 확률·기대값(+EV)이 가장 높은 핵심 근거를 깊이 있게 서술
 🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 추천] + 1순위 픽 내용 + (신뢰도 OO%) + 배지(🟢/🟡/🟣)
 🥇 1순위픽: [일반승/핸디캡/언오버 중 1위] 구체적 픽 + 배당 (적중확률 OO%) 🟢/🟡/🟣
