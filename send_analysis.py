@@ -726,19 +726,35 @@ def fetch_clubelo_and_dixon_coles(now_kst: datetime.datetime, matchups: list) ->
 
 
 def fetch_espn_standings(sport: str, league: str) -> str:
-    url = f"https://site.api.espn.com/apis/v2/sports/{sport}/{league}/standings"
+    now_k = datetime.datetime.now(KST)
+    if sport == "basketball":
+        s_yr = now_k.year + 1 if now_k.month >= 8 else now_k.year
+    else:
+        s_yr = now_k.year if now_k.month >= 7 else now_k.year - 1
+    url = f"https://site.api.espn.com/apis/v2/sports/{sport}/{league}/standings?season={s_yr}"
     try:
         r = requests.get(url, timeout=15)
+        if not r.ok:
+            r = requests.get(f"https://site.api.espn.com/apis/v2/sports/{sport}/{league}/standings", timeout=15)
         if not r.ok:
             return ""
         data = r.json()
         rows = []
         for conf in data.get("children", []):
             entries = (conf.get("standings") or {}).get("entries", [])
-            for entry in entries:
+            for idx, entry in enumerate(entries, 1):
                 team = (entry.get("team") or {}).get("displayName", "")
                 stats_map = {s.get("name"): s.get("displayValue", "") for s in entry.get("stats", [])}
                 rec = stats_map.get("overall", "")
+                if not rec:
+                    w = stats_map.get("wins", "")
+                    t = stats_map.get("ties", "")
+                    l = stats_map.get("losses", "")
+                    gp = stats_map.get("gamesPlayed", "")
+                    pts = stats_map.get("points", "")
+                    rk = stats_map.get("rank", str(idx))
+                    if w != "" and l != "":
+                        rec = f"{gp}전 {w}승 {t}무 {l}패 (승점 {pts}, {rk}위)" if t != "" else f"{w}승 {l}패 ({rk}위)"
                 home_rec = stats_map.get("Home", "")
                 road_rec = stats_map.get("Road", "")
                 streak = stats_map.get("streak", "")
@@ -747,9 +763,16 @@ def fetch_espn_standings(sport: str, league: str) -> str:
                 oppg = stats_map.get("avgPointsAgainst", "") or stats_map.get("pointsAgainst", "")
                 diff = stats_map.get("differential", "") or stats_map.get("pointDifferential", "")
                 if team:
-                    rows.append(
-                        f"- {team}: 시즌 {rec} | 홈 {home_rec} / 원정 {road_rec} | 최근10 {l10} | 연속 {streak} | 득점 {ppg} / 실점 {oppg} (득실차 {diff})"
-                    )
+                    parts = [f"시즌 {rec}" if rec else ""]
+                    if home_rec or road_rec:
+                        parts.append(f"홈 {home_rec} / 원정 {road_rec}")
+                    if l10:
+                        parts.append(f"최근10 {l10}")
+                    if streak:
+                        parts.append(f"연속 {streak}")
+                    if ppg or oppg:
+                        parts.append(f"득점 {ppg} / 실점 {oppg} (득실차 {diff})")
+                    rows.append(f"- {team}: " + " | ".join(p for p in parts if p))
         return "\n".join(rows)
     except Exception as e:
         print(f"ESPN standings error ({league}): {e}", flush=True)
@@ -1310,7 +1333,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
         "절대로 [경기 데이터]에 없는 가상의 경기나 다른 날짜의 경기를 지어내지 마세요. "
         f"[🚨 작년/과거 시즌 기억 절대 금지]: 당신의 사전 학습 기억 속 작년(과거 시즌) 승패·순위·최근 5경기·선수 로스터를 절대로 가져다 쓰지 마세요! "
         f"모든 시즌기록·최근 5경기·득실·상대전적은 오직 아래 [경기 데이터]에 실제로 들어온 최신 {season_label} 수치와 뉴스만 정확히 인용하세요. "
-        "[✨ '미제공' 단어 절대 금지]: 출력문에 '미제공', '최신 기록 미제공', '미표기', '정보 없음' 같은 빈칸 문구를 절대 쓰지 마세요! "
+        "[🚨 과거 시즌 승패 날조 절대 금지 + '미제공' 금지 — 데이터에 있는 2026-27 승패·순위 숫자만 그대로 복사]: 출력문에 '미제공', '최신 기록 미제공', '미표기', '정보 없음' 같은 빈칸 문구를 절대 쓰지 마세요! "
         "특정 세부 항목(예: H2H 과거 전적이나 오프닝 배당)이 별도로 없을 때는 없는 숫자를 지어내지 말고, 대신 제공된 올 시즌 공수 지표·홈/원정 성적·전술 상성·프로토 배당 흐름 등 실제 데이터로 해당 칸을 알차고 자연스럽게 채우세요."
     )
     rules = """
@@ -1587,7 +1610,9 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
 
 def fetch_nba_quant_projection(events: list) -> str:
     """Compute home/away split efficiency, hot/cold L10 streak, and expected margin/total from ESPN NBA standings."""
-    url = "https://site.api.espn.com/apis/v2/sports/basketball/nba/standings"
+    _nk = datetime.datetime.now(KST)
+    _nba_s = _nk.year + 1 if _nk.month >= 8 else _nk.year
+    url = f"https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season={_nba_s}"
     try:
         r = requests.get(url, timeout=12)
         if not r.ok:
@@ -2114,21 +2139,27 @@ def fetch_domestic_standings(active_text: str) -> str:
 
     for label, url in targets:
         try:
-            raw = fetch_via_jina(url, max_chars=12000)
+            raw = fetch_via_jina(url, max_chars=28000)
             if not raw:
                 continue
             cleaned = _clean_jina_markdown(raw)
-            lines = []
-            for ln in cleaned.splitlines():
-                s = ln.strip()
-                if not s or len(s) > 130:
+            raw_lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip() and len(ln.strip()) <= 140]
+            start_pos = 0
+            for idx_l, s in enumerate(raw_lines):
+                if s.startswith("1.") or s in ("순위", "최근 점수", "오늘의 경기") or "2026/2027" in s:
+                    start_pos = idx_l
+                    break
+            kept = []
+            for s in raw_lines[start_pos:]:
+                if any(skip in s for skip in ("광고", "쿠키", "개인정보", "Livesport.com", "Copyright", "App Store", "Google Play", "아카이브", "2025/2026", "2024/2025")):
+                    if "아카이브" in s or "2025/2026" in s:
+                        break
                     continue
-                if any(skip in s for skip in ("광고", "쿠키", "개인정보", "Livesport.com", "Copyright", "App Store", "Google Play", "더 많이 보기")):
-                    continue
-                if any(ch.isdigit() for ch in s) or s in ("승", "패", "무"):
-                    lines.append(s)
-            if lines:
-                out.append(f"[{label}]\n" + "\n".join(lines[:55]))
+                kept.append(s)
+                if len(kept) >= 95:
+                    break
+            if kept:
+                out.append(f"[{label}]\n" + "\n".join(kept))
         except Exception:
             continue
     return "\n\n".join(out)
@@ -2241,44 +2272,4 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
                 "① 국내·아시아 주력 2폴더 (가장 확실한 ⭐ S급 2경기)\n"
                 + ("② 국내·아시아 밸류 3폴더 (1.31배 이상 일반승·핸디캡·언오버 균형 조합)" if pick_count >= 3 else "")
             )
-            combo_msg = call_gemini_combos(f"🎯 [{ko_date} {ko_hhmm}] 국내 · 아시아 1시간 전 최종 추천 조합", combo_rules, picks_sum)
-            if combo_msg:
-                send_telegram_message(combo_msg, chat_id, use_html=True)
-        time.sleep(2)
-
-
-def _clean_jina_markdown(raw_text: str) -> str:
-    if not raw_text:
-        return ""
-    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
-    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
-    txt = re.sub(r"https?://\S+", " ", txt)
-    txt = txt.replace("|", " ").replace("\r", "\n")
-    txt = re.sub(r"[ \t]+", " ", txt)
-    return txt
-
-
-def main() -> None:
-    now_kst = datetime.datetime.now(KST)
-    chat_id = resolve_telegram_chat_id()
-    if not chat_id:
-        return
-
-    # 1. Grade completed batches automatically right after games finish
-    grade_finished_batches(now_kst, chat_id)
-
-    # 2. 1-hour-before-kickoff auto analysis for NBA, NHL, and Overseas Soccer
-    win_start = now_kst + datetime.timedelta(minutes=35)
-    win_end = now_kst + datetime.timedelta(minutes=90)
-
-    process_upcoming_nba(now_kst, win_start, win_end, chat_id)
-    process_upcoming_nhl(now_kst, win_start, win_end, chat_id)
-    process_upcoming_soccer(now_kst, win_start, win_end, chat_id)
-    process_upcoming_fiba(now_kst, win_start, win_end, chat_id)
-
-    # 3. Domestic & Asian sports
-    process_upcoming_domestic(now_kst, win_start, win_end, chat_id)
-
-
-if __name__ == "__main__":
-    main()
+            combo_msg = call_ge
