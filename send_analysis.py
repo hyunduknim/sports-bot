@@ -37,6 +37,11 @@ SOCCER_LEAGUES = [
     ("soccer", "fra.1", "리그1"),
     ("soccer", "ned.1", "에레디비시"),
     ("soccer", "eng.2", "EFL챔피언십"),
+    ("soccer", "por.1", "프리메이라리가"),
+    ("soccer", "eng.league_cup", "카라바오컵"),
+    ("soccer", "ita.coppa_italia", "코파이탈리아"),
+    ("soccer", "esp.copa_del_rey", "코파델레이"),
+    ("soccer", "ger.dfb_pokal", "DFB포칼"),
     ("soccer", "uefa.champions", "챔피언스리그"),
     ("soccer", "uefa.europa", "유로파리그"),
     ("soccer", "uefa.europa.conf", "컨퍼런스리그"),
@@ -1182,7 +1187,7 @@ DOMESTIC_KEYWORDS = (
     "우리카드", "삼성화재", "현대건설", "한국전력", "현대캐피탈", "대한항공", "KB손해", "OK저축",
     "도로공사", "흥국생명", "GS칼텍스", "IBK기업", "정관장", "SOOP", "페퍼저축",
     "원주DB", "서울SK", "부산KCC", "창원LG", "수원KT", "서울삼성", "고양소노", "현대모비스", "가스공사",
-    "KB스타즈", "우리은행", "삼성생명", "신한은행", "하나은행", "BNK",
+    "KB스타즈", "우리은행", "삼성생명", "신한은행", "하나은행", "BNK", "KB손보", "한국전", "대한항", "현대캐", "우리카", "삼성화", "흥국생", "현대건", "도로공", "페퍼", "정관장", "소노", "모비스", "서울삼", "원주DB", "창원LG", "수원KT", "부산KC", "가스공",
     "울산HD", "전북현대", "포항스틸", "FC서울", "강원FC", "김천상무", "수원FC", "제주SK", "광주FC", "대전하나", "대구FC", "인천유나", "부천FC", "전남드래", "ACL2", "아챔", "비셀고베", "가와사키", "요코하마", "히로시마", "멜버시티", "센트럴코", "부리람", "조호르", "상하이",
 )
 
@@ -2035,7 +2040,7 @@ def process_upcoming_fiba(now_kst: datetime.datetime, win_start: datetime.dateti
     year = now_kst.year
     grouped_by_ko = {}
     for ln in raw_rows:
-        m = re.search(r"(\d{2})\.(\d{2})\([^)]+\)\s*(\d{2}):(\d{2})", ln)
+        m = re.search(r"(\d{2})[.\-/](\d{2})(?:\([^)]+\))?[\s|]+(\d{2}):(\d{2})", ln)
         if not m:
             continue
         mm, dd, hh, mi = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
@@ -2180,7 +2185,7 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
         if not wt:
             continue
         for ln in wt.splitlines():
-            m = re.search(r"(\d{2})\.(\d{2})\([^)]+\)\s*(\d{2}):(\d{2})", ln)
+            m = re.search(r"(\d{2})[.\-/](\d{2})(?:\([^)]+\))?[\s|]+(\d{2}):(\d{2})", ln)
             if not m:
                 continue
             mm, dd, hh, mi = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))
@@ -2272,4 +2277,49 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
                 "① 국내·아시아 주력 2폴더 (가장 확실한 ⭐ S급 2경기)\n"
                 + ("② 국내·아시아 밸류 3폴더 (1.31배 이상 일반승·핸디캡·언오버 균형 조합)" if pick_count >= 3 else "")
             )
-            combo_msg = call_ge
+            combo_msg = call_gemini_combos(f"🎯 [{ko_date} {ko_hhmm}] 국내 · 아시아 1시간 전 최종 추천 조합", combo_rules, picks_sum)
+            if combo_msg:
+                send_telegram_message(combo_msg, chat_id, use_html=True)
+        time.sleep(2)
+
+
+def _clean_jina_markdown(raw_text: str) -> str:
+    if not raw_text:
+        return ""
+    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
+    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
+    txt = re.sub(r"https?://\S+", " ", txt)
+    txt = txt.replace("|", " ").replace("\r", "\n")
+    txt = re.sub(r"[ \t]+", " ", txt)
+    return txt
+
+
+def main() -> None:
+    now_kst = datetime.datetime.now(KST)
+    chat_id = resolve_telegram_chat_id()
+    if not chat_id:
+        return
+
+    # 경기 누락 원천 차단: 10분~105분 전 넉넉한 윈도우 (중복 방지 ID로 경기당 딱 1회, 약 1시간 전 발송 보장)
+    win_start = now_kst + datetime.timedelta(minutes=10)
+    win_end = now_kst + datetime.timedelta(minutes=105)
+    print(f"[RUN] {now_kst.strftime('%Y-%m-%d %H:%M KST')} | window: {win_start.strftime('%H:%M')}~{win_end.strftime('%H:%M')}", flush=True)
+
+    # 각 단계를 독립 try/except로 격리 -> 한 종목 API가 흔들려도 나머지 전 종목은 100% 정상 발송!
+    steps = [
+        ("Grading(07/15/23)", lambda: grade_finished_batches(now_kst, chat_id)),
+        ("NBA", lambda: process_upcoming_nba(now_kst, win_start, win_end, chat_id)),
+        ("NHL", lambda: process_upcoming_nhl(now_kst, win_start, win_end, chat_id)),
+        ("OverseasSoccer", lambda: process_upcoming_soccer(now_kst, win_start, win_end, chat_id)),
+        ("FIBA", lambda: process_upcoming_fiba(now_kst, win_start, win_end, chat_id)),
+        ("Domestic/Asian", lambda: process_upcoming_domestic(now_kst, win_start, win_end, chat_id)),
+    ]
+    for step_name, fn in steps:
+        try:
+            fn()
+        except Exception as e:
+            print(f"[{step_name}] error (isolated): {e}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
