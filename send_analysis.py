@@ -1449,16 +1449,21 @@ def _count_wl_from_graded(text: str) -> tuple[int, int]:
 
 
 def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
-    # 하루 딱 3번 통합 채점:
-    # 07시: 해외축구 결과 통합전적 | 15시: 아침경기(NBA·NHL) 통합전적 | 23시: 저녁·국내경기 통합전적 + 하루 전체 통합 총결산
+    # 하루 3회 통합 채점 (지연 시에도 누락 없도록 07~08시 / 15~16시 / 23시 창 적용, 중복 방지로 각 1통씩만 발송):
+    # 07시: 해외축구 | 15시: 아침(NBA·NHL) | 23시: 저녁·국내 + 하루 전체 통합 총결산
     hour = now_kst.hour
-    if hour not in (7, 15, 23):
+    if hour in (7, 8):
+        slot_key, slot_title = "07시", "07:00 해외축구 통합 채점"
+    elif hour in (15, 16):
+        slot_key, slot_title = "15시", "15:00 아침경기(NBA·NHL) 통합 채점"
+    elif hour == 23:
+        slot_key, slot_title = "23시", "23:00 저녁·국내경기 통합 채점"
+    else:
         return
 
     history = load_history()
     today_str = now_kst.strftime("%Y-%m-%d")
 
-    # Find or create today's daily_tally meta record
     tally = None
     for x in history:
         if isinstance(x, dict) and x.get("meta") == "daily_tally" and x.get("date") == today_str:
@@ -1475,6 +1480,7 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
 
     ready_items = []
     completed_map = {}
+    matched_score_lines = []
     if pending_items:
         completed_map = fetch_finished_scores(now_kst)
         for item in pending_items:
@@ -1482,39 +1488,31 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
             dt = item.get("date", "")
             eids = [str(e) for e in item.get("event_ids", [])]
 
-            if hour == 7:
+            if slot_key == "07시":
                 if "해외축구" not in slot and dt >= today_str:
                     continue
-                if eids and not (all(eid in completed_map for eid in eids) or dt < today_str):
+                if eids and not (any(eid in completed_map for eid in eids) or dt < today_str):
                     continue
                 ready_items.append(item)
-            elif hour == 15:
+            elif slot_key == "15시":
                 if ("국내" in slot or "아시아" in slot) and dt >= today_str:
                     continue
-                if eids and not (all(eid in completed_map for eid in eids) or dt < today_str):
+                if eids and not (any(eid in completed_map for eid in eids) or dt < today_str):
                     continue
                 ready_items.append(item)
-            elif hour == 23:
-                if eids:
-                    if all(eid in completed_map for eid in eids) or dt < today_str:
-                        ready_items.append(item)
-                elif "남농월예" in slot and dt >= today_str:
-                    m_hh = re.search(r"(\d{2}):(\d{2})", slot)
-                    if m_hh:
-                        ko_dt = now_kst.replace(hour=int(m_hh.group(1)), minute=int(m_hh.group(2)), second=0, microsecond=0)
-                        if now_kst >= ko_dt + datetime.timedelta(hours=2):
-                            ready_items.append(item)
-                    else:
-                        ready_items.append(item)
-                else:
-                    ready_items.append(item)
+            else:
+                if eids and not (any(eid in completed_map for eid in eids) or dt < today_str):
+                    continue
+                ready_items.append(item)
 
-    if hour == 7:
-        slot_key, slot_title = "07시", "07:00 해외축구 통합 채점"
-    elif hour == 15:
-        slot_key, slot_title = "15시", "15:00 아침경기(NBA·NHL) 통합 채점"
-    else:
-        slot_key, slot_title = "23시", "23:00 저녁·국내경기 통합 채점"
+        # Prioritize exact matched event_ids at the VERY TOP so they are NEVER truncated
+        seen_eids = set()
+        for item in ready_items:
+            for eid in item.get("event_ids", []):
+                es = str(eid)
+                if es in completed_map and es not in seen_eids:
+                    matched_score_lines.append(completed_map[es])
+                    seen_eids.add(es)
 
     graded = ""
     if ready_items:
@@ -1523,19 +1521,21 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
         wt_t_dom = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}", domestic_only=True)
         wt_t = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
         news_kr = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구 아챔 경기 결과", max_items=12)
-        score_lines = list(completed_map.values())
+        other_scores = [v for k, v in completed_map.items() if k not in {str(e) for it in ready_items for e in it.get("event_ids", [])}]
 
         combined_picks_blocks = [
             f"=== [{item.get('date', '')} | {item.get('slot', '')}] ===\n{item['picks_text']}"
             for item in ready_items
         ]
         all_picks_text = "\n\n".join(combined_picks_blocks)
-        dom_live_res = fetch_domestic_standings(all_picks_text) if hour == 23 else ""
+        dom_live_res = fetch_domestic_standings(all_picks_text) if slot_key == "23시" else ""
         all_scores_text = (
-            "[ESPN 종료 경기 최종 스코어]\n" + ("\n".join(score_lines[:220]) if score_lines else "없음")
+            "[우리 추천픽 매칭 종료 경기 최종 스코어 (최우선)]\n"
+            + ("\n".join(matched_score_lines) if matched_score_lines else "아래 전체 스코어/와이즈토토 참조")
+            + "\n\n[기타 ESPN 종료 경기 스코어]\n" + ("\n".join(other_scores[:150]) if other_scores else "없음")
             + (f"\n\n[와이즈토토 오늘 국내·아시아 결과]\n{wt_t_dom[:25000]}" if wt_t_dom else "")
             + (f"\n\n[Livesport 국내·아시아 최신 경기 결과]\n{dom_live_res[:12000]}" if dom_live_res else "")
-            + f"\n\n[와이즈토토 오늘 전체 결과(후반부)]\n{wt_t[-22000:]}"
+            + f"\n\n[와이즈토토 오늘 전체 결과(후반부)]\n{wt_t[-20000:]}"
             + f"\n\n[와이즈토토 어제 결과]\n{wt_y[-15000:]}"
             + f"\n\n[국내·아시아 결과 뉴스]\n{news_kr}"
         )
@@ -1573,18 +1573,18 @@ def grade_finished_batches(now_kst: datetime.datetime, chat_id: str) -> None:
             for item in ready_items:
                 item["status"] = "graded"
 
-            if hour != 23:
+            if slot_key != "23시":
                 send_telegram_message(graded, chat_id, use_html=True)
                 save_history(history)
                 return
-        elif hour != 23:
+        elif slot_key != "23시":
             return
-    elif hour != 23:
+    elif slot_key != "23시":
         return
 
     # 23시: 저녁·국내 채점 + 하루 전체(07시 해외축구 + 15시 NBA·NHL + 23시 저녁·국내) 통합 전적 1통 발송
     has_graded = bool(graded and graded.strip() != "NONE" and ("적중⭕" in graded or "낙첨❌" in graded))
-    if hour == 23:
+    if slot_key == "23시":
         lines = []
         if has_graded:
             lines.append(graded)
