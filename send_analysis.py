@@ -1349,7 +1349,7 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 - [관망(패스) 제한 및 생략 수칙]: 패스를 남발하지 마세요! 5경기 이상일 때도 진짜 50:50 함정 경기 최대 1~2경기(약 20% 이내)만 패스하고, 4경기 이하일 때는 가능하면 전 경기 최선 픽을 제시하세요(극단적 변수 경기 최대 1경기만 패스). 패스하기로 한 경기는 본문에 분석글이나 추천픽을 절대 쓰지 말고 완전히 생략한 뒤, 맨 아래 1줄로만 '⚪ 금일 패스: 홈팀 vs 원정팀 (사유)'라고 짧게 남기세요.
 - [최소 배당 1.31배 & 유형 균형]: 베트맨 프로토 배당 기준 1.30배 이하 극저배당 일반승은 절대 추천하지 마세요! [1.31배 이상 일반승], [안전 핸디캡], [근거 확실한 언오버]를 적절히 균형 배분하세요.
 - [💰 피나클 배당 계산 & API 총동원 수칙]: ① [피나클 최우선 수학 계산 (NBA·NHL·해외축구)]: 반드시 SportsGameOdds 피나클 API 배당을 최우선 기준으로 삼아 [Shin 무수수료 진짜승률(%) · 적정배당 · 오프닝→현재 스팀무브(±%p)]를 직접 계산·표기하고, 피나클 진짜승률 60%+ & 🔥스팀유입(+2.5%p+) & 1.31배+ 경기를 최우선 ⭐ S급 주력으로 선정하세요(피나클 역행 억지 역배 금지). ② [베트맨 정보시차 & 기대값(EV%)]: 베트맨 프로토 배당이 함께 있으면 [EV% = (피나클 Shin승률% × 베트맨배당) - 100%]를 계산해 피나클 대비 덜 깎인 🔥정보시차 꿀배당에 가산점을 주고, 과도하게 깎인 배당(EV -12% 이하)은 언오버·플핸으로 우회하세요. ③ [다중 API 적극 활용]: ESPN 공식 API(순위·최근폼·H2H·부상), NHL 공식 API(SAT%·PDO·골리 SV%/GAA), Understat xG, Football-Data(유효슈팅·코너·휴식일), ClubElo·Dixon-Coles, RotoWire 부상·NBA 심판 데이터를 빠짐없이 교차 인용해 근거를 구체적으로 제시하세요.
-- [NBA 스나이퍼·Super Scanner 고적중 수칙]: NBA는 50:50 동전 던지기 핸디캡이 많으므로 절대 억지로 전 경기를 픽하지 마세요! ① [Super Scanner 만장일치 필수]: 자체 NBA 예상 모델(예상 마진·합계·홈/원정 폼·핫/콜드 스트릭)과 피나클 샤프 흐름(공정승률·배당하락)이 **같은 방향**일 때만 픽을 내고, 두 신호가 엇갈리거나 에이스가 Questionable로 불확실하면 과감하게 [⚪ 금일 패스](최대 40~50% 패스 허용!) 처리하세요. ② [대량 마핸 금지]: 홈·원정 불문 [-9.5 이상 대량 마핸]은 실증 적중률 45.5% 지뢰 구간이므로 원칙적 금지! ③ [누적 피로·고지대 원정 반영]: 단순 B2B뿐 아니라 [6일 4경기(4-in-6) / 4일 3경기(3-in-4)] 강행군 팀과 [덴버·유타 고지대 원정] 팀은 승·마핸을 피하고 상대팀 일반승(1.31배+) 또는 [언더 🟡]를 우선 공략하세요. ④ [언더 & 일반승 엄선]: 빅스프레드(10점차+)·B2B·4-in-6·주포 결장·모델 예상 총점이 기준점보다 4점 이상 낮은 경기는 [언더 🟡] 최우선! 일반승은 [피나클 공정승률 63%+] + [프로토 1.31배+] + [모델·샤프 만장일치] 3박자 충족 시에만 선택하세요.
+- [NBA 피나클·샤프 추종 고적중 수칙 (NHL 성공공식 이식)]: ① [피나클 역행 절대 금지 & 승률 함정 차단]: 단순 시즌 승률만 보고 찍지 마세요! 승률이 낮은 팀이 피나클 정배(-3.5 등)를 받았거나 피나클 배당이 하락(🔥스팀유입) 중이면 시장이 부상·매치업을 이미 반영한 것이므로 반드시 피나클 샤프 방향을 따르고, 피나클에 역행하는 픽은 절대 금지합니다. ② [1.31배+ 피나클 정배 일반승 최우선 & 대량 마핸 금지]: NBA는 1~6점 차 접전 승리가 잦아 핸디캡 변동성이 매우 큽니다. 피나클 Shin 진짜승률 60%+ & 프로토 1.31배 이상이면 위험한 마핸 대신 [일반승 🟢]을 최우선 1순위로 잡으세요! [-8.5 이상 대량 마핸]은 원칙적 금지합니다. ③ [습관적 언더 편향 제거]: 무조건 언더만 밀지 마세요! 언오버는 반드시 피나클 언오버 배당 하락 방향(🔥스팀유입)과 양 팀 최근 5경기 실제 득점 페이스·부상자(핵심 득점원 이탈 여부)·B2B/4-in-6 피로도가 일치할 때만 오버/언더를 균형 있게 선택하세요. ④ [일정·고지대 변수]: B2B·4일3경기·6일4경기 강행군 팀이나 덴버·유타 고지대 원정 팀은 일반승/마핸을 피하고 상대팀 일반승(1.31배+)을 우선 검토하세요.
 - [NHL 피나클·퀀트 일치 수칙]: NHL은 피나클 샤프 배당 정확도가 가장 높은 종목입니다! ① [피나클 역행 절대 금지]: 자체 분석(골리 SV%/GAA·SAT%·PDO·PP%/PK%)과 **피나클 배당 흐름(오프닝→현재 하락 방향·공정승률)**이 서로 엇갈리면 절대 픽하지 말고 과감히 [⚪ 금일 패스] 처리하세요. ② [-1.5 마핸 원칙적 금지]: 일반승은 [피나클 공정승률 60%+ & 피나클 배당 하락(🔥샤프배당하락) & 프로토 1.31배+] 3박자가 모두 맞을 때만 선택하세요(피나클 배당이 상승·역행 중인 정배는 패스). ③ [언더 함정 차단]: 평균 실점 3.3골 이상 다실점 팀이거나 백업 골리(GAA 3.2+ / SV% 89% 미만) 출전 경기, 피나클 오버 배당이 하락 중인 경기에서는 습관적인 [6.5 언더] 절대 금지! 언더는 양 팀 주전 골리 + 수비 지표 + 피나클 언더 흐름이 모두 일치할 때만 선택하세요.
 - [해외축구·유로파·컨퍼런스 수칙]: 1골 실점으로 무너지기 쉬운 [-1.0 이상 마핸]은 가급적 피하고, [1.31배 이상 일반승], [언오버(Understat xG/xGA 반영)], [+1.0 플핸] 위주로 공략하세요. 특히 유로파리그·컨퍼런스리그는 경기 1시간 전 [확정선발]에서 빅클럽의 주말 리그 대비 주전 로테이션(후보 대거 투입) 여부와 동유럽·북유럽 장거리 원정 변수를 최우선 점검하고, 로테이션·장거리 원정 경기는 강팀 일반승/마핸을 피하고 언오버·+1.0 플핸으로 공략하세요. Dixon-Coles 무승부 확률 26% 이상 접전 경기는 [일반승 금지](언오버·+1.0 플핸·패스). 일반승은 피나클 공정승률 60%+ & ClubElo 130점 이상 격차 & 프로토 1.31배 이상일 때만 선택.
 - [국내/아시아·아챔 수칙]: 와이즈토토 프로토 배당 하락(↓) 방향을 최우선 반영하고 없는 경기는 절대 지어내지 마세요. ① [V리그(남/여)]: 직전 경기 5세트 풀세트 혈투 후 짧은 휴식 팀의 체력 저하와 외국인 주포·세터 부상을 체크하고, 1.30배 이하 극저배당 일반승 대신 [-1.5 세트핸디(1.31배+)]나 [언오버]를 공략하세요. ② [KBL·WKBL]: 외국인 용병 부상·교체·매치업과 연전(B2B) 피로도, 프로토 배당 하락(↓) 방향을 최우선 반영하세요. ③ [아챔(ACLE·ACL2)]: 한국·일본·호주 팀의 장거리 원정 피로도와 주전 로테이션(1.5군/유망주 투입) 여부를 1순위로 체크하고, [-1.0 이상 마핸]은 피하며 [1.31배+ 일반승·언오버·+1.0 플핸] 중심으로 공략하세요.
@@ -1786,7 +1786,7 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
         title = f"⏰🏀 [{date_str} {kickoff_str} NBA{part_tag}] 1시간 전 스나이퍼 정밀 분석"
         res = call_gemini_matches(
             title,
-            "NBA 스나이퍼 고적중 모드: 억지 픽 절대 금지! 에이스 Questionable 불확실 경기·50:50 접전은 과감히 패스하고, -9.5 이상 대량 마핸은 금지하세요. 자체 모델 예상 총점과 베트맨 기준점을 비교한 [언더]와 피나클 공정승률 63%+·휴식 우위 [1.31배 이상 일반승] 위주로 정밀 선별하세요.",
+            "NBA 피나클·샤프 추종 고적중 모드: 단순 시즌 승률 함정에 속지 말고 피나클 Shin 진짜승률·스팀무브(🔥하락) 방향을 최우선으로 따르세요(피나클 역행 절대 금지!). 1.31배+ 피나클 정배 일반승을 1순위로 우선하고, -8.5 이상 대량 마핸과 습관적 언더 편향을 금지하며 오버/언더는 피나클 흐름과 최근 5경기 실제 득점 페이스가 일치할 때만 선택하세요.",
             data_block,
         )
         send_telegram_message(res, chat_id, use_html=True)
@@ -2254,50 +2254,4 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
         combo_rules = (
             "반드시 아래 국내·아시아 저녁 통합 조합을 적중률 최우선(1.31배 이상)으로 구성해 줘:\n"
             "① 국내·아시아 주력 2폴더 (가장 확실한 ⭐ S급 2경기)\n"
-            + ("② 국내·아시아 밸류 3폴더 (1.31배 이상 일반승·핸디캡·언오버 균형 조합)" if pick_count >= 3 else "")
-        )
-        combo_msg = call_gemini_combos(f"🎯 [{date_str} 저녁] 국내 · 아시아 최종 추천 조합", combo_rules, picks_sum)
-        if combo_msg:
-            send_telegram_message(combo_msg, chat_id, use_html=True)
-
-
-def _clean_jina_markdown(raw_text: str) -> str:
-    if not raw_text:
-        return ""
-    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
-    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
-    txt = re.sub(r"https?://\S+", " ", txt)
-    txt = txt.replace("|", " ").replace("\r", "\n")
-    txt = re.sub(r"[ \t]+", " ", txt)
-    return txt
-
-
-def main() -> None:
-    now_kst = datetime.datetime.now(KST)
-    chat_id = resolve_telegram_chat_id()
-    if not chat_id:
-        return
-
-    # 경기 누락 원천 차단: 10분~105분 전 넉넉한 윈도우 (중복 방지 ID로 경기당 딱 1회, 약 1시간 전 발송 보장)
-    win_start = now_kst + datetime.timedelta(minutes=10)
-    win_end = now_kst + datetime.timedelta(minutes=105)
-    print(f"[RUN] {now_kst.strftime('%Y-%m-%d %H:%M KST')} | window: {win_start.strftime('%H:%M')}~{win_end.strftime('%H:%M')}", flush=True)
-
-    # 각 단계를 독립 try/except로 격리 -> 한 종목 API가 흔들려도 나머지 전 종목은 100% 정상 발송!
-    steps = [
-        ("Grading(07/15/23)", lambda: grade_finished_batches(now_kst, chat_id)),
-        ("NBA", lambda: process_upcoming_nba(now_kst, win_start, win_end, chat_id)),
-        ("NHL", lambda: process_upcoming_nhl(now_kst, win_start, win_end, chat_id)),
-        ("OverseasSoccer", lambda: process_upcoming_soccer(now_kst, win_start, win_end, chat_id)),
-        ("FIBA", lambda: process_upcoming_fiba(now_kst, win_start, win_end, chat_id)),
-        ("Domestic/Asian", lambda: process_upcoming_domestic(now_kst, win_start, win_end, chat_id)),
-    ]
-    for step_name, fn in steps:
-        try:
-            fn()
-        except Exception as e:
-            print(f"[{step_name}] error (isolated): {e}", flush=True)
-
-
-if __name__ == "__main__":
-    main()
+            + ("② 국내·아
