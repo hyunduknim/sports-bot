@@ -1346,13 +1346,13 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 2) 텔레그램 메시지용이므로 *, **, #, --- 같은 마크다운 기호와 빨간색 이모지(🔴, 🟥)는 절대 쓰지 마세요.
 3) 모든 팀명은 100% 한국어 풀네임으로 적고 (홈) / (원정)과 한국시간(KST)을 표시하세요.
 4) [🏆 실증 연구 기반 적중률 극대화 원칙]:
-- [관망(패스) 제한 및 생략 수칙]: 패스를 남발하지 마세요! 5경기 이상일 때도 진짜 50:50 함정 경기 최대 1~2경기(약 20% 이내)만 패스하고, 4경기 이하일 때는 가능하면 전 경기 최선 픽을 제시하세요(극단적 변수 경기 최대 1경기만 패스). 패스하기로 한 경기는 본문에 분석글이나 추천픽을 절대 쓰지 말고 완전히 생략한 뒤, 맨 아래 1줄로만 '⚪ 금일 패스: 홈팀 vs 원정팀 (사유)'라고 짧게 남기세요.
+- [관망(패스) 제한 및 생략 수칙]: 해외 주요 리그는 패스를 남발하지 말고 5경기 이상일 때 진짜 50:50 함정 경기 최대 1~2경기(약 20% 이내)만 패스하세요. 단, **국내경기(KBL·WKBL·V리그)**는 하루 경기 수가 적더라도 정배 배당상승(↑) 역행 함정이나 50:50 혼전(1.65~2.05)에서 뚜렷한 언오버·플핸 근거가 없으면 억지 픽을 금지하고 과감히 패스하세요. 패스 경기는 본문에 분석글이나 추천픽을 절대 쓰지 말고 완전히 생략한 뒤, 맨 아래 1줄로만 '⚪ 금일 패스: 홈팀 vs 원정팀 (사유)'라고 짧게 남기세요.
 - [최소 배당 1.31배 & 유형 균형]: 베트맨 프로토 배당 기준 1.30배 이하 극저배당 일반승은 절대 추천하지 마세요! [1.31배 이상 일반승], [안전 핸디캡], [근거 확실한 언오버]를 적절히 균형 배분하세요.
 - [💰 피나클 배당 계산 & API 총동원 수칙]: ① [피나클 최우선 수학 계산 (NBA·NHL·해외축구)]: 반드시 SportsGameOdds 피나클 API 배당을 최우선 기준으로 삼아 [Shin 무수수료 진짜승률(%) · 적정배당 · 오프닝→현재 스팀무브(±%p)]를 직접 계산·표기하고, 피나클 진짜승률 60%+ & 🔥스팀유입(+2.5%p+) & 1.31배+ 경기를 최우선 ⭐ S급 주력으로 선정하세요(피나클 역행 억지 역배 금지). ② [베트맨 정보시차 & 기대값(EV%)]: 베트맨 프로토 배당이 함께 있으면 [EV% = (피나클 Shin승률% × 베트맨배당) - 100%]를 계산해 피나클 대비 덜 깎인 🔥정보시차 꿀배당에 가산점을 주고, 과도하게 깎인 배당(EV -12% 이하)은 언오버·플핸으로 우회하세요. ③ [다중 API 적극 활용]: ESPN 공식 API(순위·최근폼·H2H·부상), NHL 공식 API(SAT%·PDO·골리 SV%/GAA), Understat xG, Football-Data(유효슈팅·코너·휴식일), ClubElo·Dixon-Coles, RotoWire 부상·NBA 심판 데이터를 빠짐없이 교차 인용해 근거를 구체적으로 제시하세요.
 - [NBA 피나클·샤프 추종 고적중 수칙 (NHL 성공공식 이식)]: ① [피나클 역행 절대 금지 & 승률 함정 차단]: 단순 시즌 승률만 보고 찍지 마세요! 승률이 낮은 팀이 피나클 정배(-3.5 등)를 받았거나 피나클 배당이 하락(🔥스팀유입) 중이면 시장이 부상·매치업을 이미 반영한 것이므로 반드시 피나클 샤프 방향을 따르고, 피나클에 역행하는 픽은 절대 금지합니다. ② [1.31배+ 피나클 정배 일반승 최우선 & 대량 마핸 금지]: NBA는 1~6점 차 접전 승리가 잦아 핸디캡 변동성이 매우 큽니다. 피나클 Shin 진짜승률 60%+ & 프로토 1.31배 이상이면 위험한 마핸 대신 [일반승 🟢]을 최우선 1순위로 잡으세요! [-8.5 이상 대량 마핸]은 원칙적 금지합니다. ③ [습관적 언더 편향 제거]: 무조건 언더만 밀지 마세요! 언오버는 반드시 피나클 언오버 배당 하락 방향(🔥스팀유입)과 양 팀 최근 5경기 실제 득점 페이스·부상자(핵심 득점원 이탈 여부)·B2B/4-in-6 피로도가 일치할 때만 오버/언더를 균형 있게 선택하세요. ④ [일정·고지대 변수]: B2B·4일3경기·6일4경기 강행군 팀이나 덴버·유타 고지대 원정 팀은 일반승/마핸을 피하고 상대팀 일반승(1.31배+)을 우선 검토하세요.
 - [NHL 피나클·퀀트 일치 수칙]: NHL은 피나클 샤프 배당 정확도가 가장 높은 종목입니다! ① [피나클 역행 절대 금지]: 자체 분석(골리 SV%/GAA·SAT%·PDO·PP%/PK%)과 **피나클 배당 흐름(오프닝→현재 하락 방향·공정승률)**이 서로 엇갈리면 절대 픽하지 말고 과감히 [⚪ 금일 패스] 처리하세요. ② [-1.5 마핸 원칙적 금지]: 일반승은 [피나클 공정승률 60%+ & 피나클 배당 하락(🔥샤프배당하락) & 프로토 1.31배+] 3박자가 모두 맞을 때만 선택하세요(피나클 배당이 상승·역행 중인 정배는 패스). ③ [언더 함정 차단]: 평균 실점 3.3골 이상 다실점 팀이거나 백업 골리(GAA 3.2+ / SV% 89% 미만) 출전 경기, 피나클 오버 배당이 하락 중인 경기에서는 습관적인 [6.5 언더] 절대 금지! 언더는 양 팀 주전 골리 + 수비 지표 + 피나클 언더 흐름이 모두 일치할 때만 선택하세요.
 - [해외축구·유로파·컨퍼런스 수칙]: 1골 실점으로 무너지기 쉬운 [-1.0 이상 마핸]은 가급적 피하고, [1.31배 이상 일반승], [언오버(Understat xG/xGA 반영)], [+1.0 플핸] 위주로 공략하세요. 특히 유로파리그·컨퍼런스리그는 경기 1시간 전 [확정선발]에서 빅클럽의 주말 리그 대비 주전 로테이션(후보 대거 투입) 여부와 동유럽·북유럽 장거리 원정 변수를 최우선 점검하고, 로테이션·장거리 원정 경기는 강팀 일반승/마핸을 피하고 언오버·+1.0 플핸으로 공략하세요. Dixon-Coles 무승부 확률 26% 이상 접전 경기는 [일반승 금지](언오버·+1.0 플핸·패스). 일반승은 피나클 공정승률 60%+ & ClubElo 130점 이상 격차 & 프로토 1.31배 이상일 때만 선택.
-- [국내/아시아·아챔 수칙]: 와이즈토토 프로토 배당 하락(↓) 방향을 최우선 반영하고 없는 경기는 절대 지어내지 마세요. ① [V리그(남/여)]: 직전 경기 5세트 풀세트 혈투 후 짧은 휴식 팀의 체력 저하와 외국인 주포·세터 부상을 체크하고, 1.30배 이하 극저배당 일반승 대신 [-1.5 세트핸디(1.31배+)]나 [언오버]를 공략하세요. ② [KBL·WKBL]: 외국인 용병 부상·교체·매치업과 연전(B2B) 피로도, 프로토 배당 하락(↓) 방향을 최우선 반영하세요. ③ [아챔(ACLE·ACL2)]: 한국·일본·호주 팀의 장거리 원정 피로도와 주전 로테이션(1.5군/유망주 투입) 여부를 1순위로 체크하고, [-1.0 이상 마핸]은 피하며 [1.31배+ 일반승·언오버·+1.0 플핸] 중심으로 공략하세요.
+- [국내/아시아·아챔 최적화 수칙 (고적중 튜닝)]: 국내 리그는 피나클 API가 없으므로 반드시 아래 [프로토 배당 퀀트 시그널]과 [실시간 순위·최근결과·당일 용병/부상 뉴스]를 교차 검증하세요! ① [배당 역행(↑) 정배 절대 금지]: 와이즈토토 프로토에서 정배(낮은 배당)인데 배당이 상승(↑)하고 역배 배당이 하락(↓) 중이면 현장 결장·용병 컨디션 악재 신호이므로 정배 일반승·마핸을 절대 금지하고 [언더독 +핸디(플핸) / 언오버 / ⚪ 패스]로 전환하세요. ② [KBL·WKBL 최적화]: 단순 시즌 순위 착시 금지(상위팀도 연전·용병 열세 시 이변 다발)! [-7.5 이상 대량 마핸]은 원칙적 금지, 백투백(B2B)·3일2경기 피로 팀은 마핸 금지. 양 팀 배당이 1.65~2.05 초박빙 혼전이면 승패 억지 픽 대신 [최근 5경기 실제 득실 페이스 + 프로토 하락(↓) 일치 언오버] 또는 [+핸디]를 우선 검토하세요. 일반승은 [프로토 1.31배+ & Shin 공정승률 58%+ & 배당하락(↓) 또는 보합 & 용병/체력 우위]일 때만 1순위로 선정하세요. ③ [V리그(남/여) 최적화]: 직전 경기 5세트 풀세트 혈투 후 3일 이내 재출전 팀은 [-1.5 세트핸디] 절대 금지(상대 +1.5 플핸 또는 오버 검토). 1.30배 이하 극저배당 일반승 금지. 특히 여자배구는 세트 기복이 크므로 1.45~1.75 중배당 정배의 무리한 [-1.5 마핸] 대신 [1.31배+ 일반승] 또는 [언오버]를 우선하세요. ④ [아챔(ACLE·ACL2)·K/J/A리그]: 장거리 원정 피로도와 주전 로테이션(1.5군 투입) 여부를 1순위로 체크하고, [-1.0 이상 마핸]은 피하며 [1.31배+ 일반승·언오버·+1.0 플핸] 중심으로 공략하세요.
 - 픽 유형 배지: 일반승/마핸은 🟢, 언오버는 🟡, 역배/플핸은 🟣, 패스는 ⚪ 관망(패스).
 5) 군더더기 장문 서술은 빼고, 핵심 숫자와 근거만 한눈에 들어오게 아래 [압축 고퀄리티 양식]으로 작성하세요 (경기당 총 6~7줄 이내):
 
@@ -2121,8 +2121,10 @@ def fetch_domestic_standings(active_text: str) -> str:
 
     if any(k in upper_t for k in ("KBL", "원주DB", "서울SK", "부산KCC", "창원LG", "수원KT", "서울삼성", "고양소노", "현대모비스", "가스공사", "정관장")):
         targets.append(("KBL 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/basketball/south-korea/kbl/standings/"))
+        targets.append(("KBL 2026/27 최근 경기 결과(득점페이스·연전확인)", "https://www.livesport.com/kr/basketball/south-korea/kbl/results/"))
     if any(k in upper_t for k in ("WKBL", "KB스타즈", "우리은행", "삼성생명", "신한은행", "하나은행", "BNK")):
         targets.append(("WKBL 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/basketball/south-korea/wkbl-women/standings/"))
+        targets.append(("WKBL 2026/27 최근 경기 결과(득점페이스·연전확인)", "https://www.livesport.com/kr/basketball/south-korea/wkbl-women/results/"))
     if any(k in upper_t for k in ("KOVO남", "남자배구", "대한항공", "현대캐피탈", "KB손해", "KB손보", "OK저축", "한국전력", "우리카드", "삼성화재")):
         targets.append(("V리그 남자부 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league/standings/"))
         targets.append(("V리그 남자부 최근 경기 결과", "https://www.livesport.com/kr/volleyball/south-korea/volleyball-league/"))
@@ -2170,13 +2172,78 @@ def fetch_domestic_standings(active_text: str) -> str:
     return "\n\n".join(out)
 
 
+def analyze_domestic_proto_odds(wt_rows: list) -> str:
+    """Parse Wisetoto Proto domestic rows to compute Shin de-vigged fair probability,
+    detect Betman odds drops (↓) vs. trap rises (↑), and flag 50:50 coin-flip traps."""
+    if not wt_rows:
+        return ""
+    signals = []
+    for row in wt_rows[:60]:
+        # Find decimal odds with optional ↑ / ↓ arrows (e.g. 1.52↓, 2.15↑, 1.85)
+        clean_row = re.sub(r"\b(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])\b", " ", row)
+        tokens = re.findall(r"(\d+\.\d{2})([↑↓]?)", clean_row)
+        # Filter plausible odds values (1.01 ~ 25.00)
+        odds_pairs = [(float(v), arr) for v, arr in tokens if 1.01 <= float(v) <= 25.0]
+        if len(odds_pairs) < 2:
+            continue
+        # Detect 2-way (basketball/volleyball/H/U) vs 3-way (soccer ML)
+        is_three_way = len(odds_pairs) >= 3 and any(k in row for k in ("일반", "승무패", "K리그", "J리그", "J1", "J2", "A리그", "ACL")) and not any(k in row for k in ("핸디", "언더오버", "언오버", "U/O"))
+        use_pairs = odds_pairs[:3] if is_three_way else odds_pairs[:2]
+        dec_list = [p[0] for p in use_pairs]
+        probs, margin = _shin_devig(dec_list)
+        if not probs:
+            continue
+
+        tags = []
+        # Identify favorite (lowest odds)
+        fav_idx = min(range(len(use_pairs)), key=lambda idx: use_pairs[idx][0])
+        fav_odd, fav_arr = use_pairs[fav_idx]
+        fav_prob = probs[fav_idx] * 100.0
+
+        # Signal 1: Sharp Betman odds drop (↓) vs. Trap rise (↑)
+        if fav_arr == "↓":
+            tags.append(f"🔥정배하락(↓) 자금유입({fav_odd:.2f}, Shin {fav_prob:.1f}%)")
+        elif fav_arr == "↑":
+            tags.append(f"🚨정배상승(↑) 역행함정경보({fav_odd:.2f}↑ — 정배 일반승/마핸 금지!)")
+
+        # Check underdog/other side drop
+        for idx, (odd_v, arr_v) in enumerate(use_pairs):
+            if idx != fav_idx and arr_v == "↓":
+                tags.append(f"⚡반대쪽 배당하락(↓ {odd_v:.2f}, Shin {probs[idx]*100:.1f}%)")
+
+        # Signal 2: 50:50 coin-flip warning (both sides in 1.65~2.05 range on 2-way)
+        if len(use_pairs) == 2 and all(1.65 <= p[0] <= 2.10 for p in use_pairs):
+            tags.append("⚖️50:50 혼전구간(승패 억지픽 금지 -> 언오버/플핸/패스 우선)")
+        elif fav_odd <= 1.30:
+            tags.append(f"⛔극저배당({fav_odd:.2f}<=1.30 -> 일반승 금지, 핸디/언오버 검토)")
+        elif fav_prob >= 58.0 and fav_odd >= 1.31 and fav_arr != "↑":
+            tags.append(f"✅적정주력권({fav_odd:.2f}, Shin {fav_prob:.1f}%)")
+
+        if tags:
+            short_row = row[:95].replace("\n", " ")
+            signals.append(f"• {short_row} => " + " | ".join(tags))
+    return "\n".join(signals[:35])
+
+
+def _extract_playing_domestic_teams(wt_rows: list, kw_list: tuple) -> list:
+    found = []
+    joined = " ".join(wt_rows)
+    skip = {"KBL", "WKBL", "V리그", "KOVO", "남자배구", "여자배구", "K리그", "J리그", "J1", "J2", "A리그", "ACLE", "ACL", "아챔"}
+    for kw in kw_list:
+        if kw in skip or len(kw) < 3:
+            continue
+        if kw in joined and kw not in found:
+            found.append(kw)
+    return found[:8]
+
+
 def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.datetime, win_end: datetime.datetime, chat_id: str) -> None:
     """Guaranteed daily evening dispatch separated cleanly by sport in exact order:
     ⚽ 축구(K리그·J리그·A리그·아챔) -> 🏀 농구(KBL·WKBL) -> 🏐 배구(V리그 남·여).
-    Weekdays 17:00~18:59 KST | Weekends 12:00~18:59 KST."""
+    Weekdays 18:00~18:59 KST (1 hour before 19:00 games for final lineups & Proto odds drops) | Weekends 12:00~18:59 KST."""
     is_weekend = now_kst.weekday() >= 5
     hour = now_kst.hour
-    due = (is_weekend and 12 <= hour <= 18) or (not is_weekend and 17 <= hour <= 18)
+    due = (is_weekend and 12 <= hour <= 18) or (not is_weekend and 18 <= hour <= 18)
     if not due:
         return
 
@@ -2208,11 +2275,21 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
     asia_lines = [e["line"] for e in asia_evs]
     eids = [e["id"] for e in asia_evs]
 
-    # Fast Korean RSS per sport
+    # Fast Korean RSS per sport + targeted today-team injury/foreign-player news
     daily_news = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구", max_items=6)
     acl_news = fetch_google_news_rss("AFC 챔피언스리그 ACLE ACL2 K리그 J리그 경기", max_items=5) if (wt_soccer or asia_lines) else ""
-    kbl_news = fetch_google_news_rss("프로농구 KBL WKBL 경기 부상 외국인 선수", max_items=6)
-    vleague_news = fetch_google_news_rss("V리그 프로배구 경기 부상 외국인 선수", max_items=6)
+    bk_teams = _extract_playing_domestic_teams(wt_basket, basket_kw)
+    vb_teams = _extract_playing_domestic_teams(wt_volley, volley_kw)
+    kbl_news = fetch_google_news_rss("프로농구 KBL WKBL 부상 결장 외국인 선수", max_items=6)
+    if bk_teams:
+        kbl_team_news = fetch_google_news_rss(f"{' '.join(bk_teams[:4])} 부상 결장 외국인", max_items=6)
+        if kbl_team_news:
+            kbl_news = (kbl_news + "\n" + kbl_team_news).strip()
+    vleague_news = fetch_google_news_rss("V리그 프로배구 부상 결장 외국인 세터", max_items=6)
+    if vb_teams:
+        vb_team_news = fetch_google_news_rss(f"{' '.join(vb_teams[:4])} 부상 결장 외국인", max_items=6)
+        if vb_team_news:
+            vleague_news = (vleague_news + "\n" + vb_team_news).strip()
 
     print(
         f"[Domestic-Split] {date_str} | soccer={len(wt_soccer)+len(asia_lines)} basket={len(wt_basket)} volley={len(wt_volley)}",
@@ -2223,7 +2300,10 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
     # ① ⚽ 축구 (국내·아시아)
     if wt_soccer or asia_lines:
         st_soc = fetch_domestic_standings(" ".join(wt_soccer + asia_lines))
+        sig_soc = analyze_domestic_proto_odds(wt_soccer)
         db = f"[오늘 날짜(KST): {date_str} | ⚽ 국내·아시아 축구 전용 분석]\n"
+        if sig_soc:
+            db += f"\n[프로토 배당 퀀트 시그널(Shin 공정승률·배당하락↓·역행함정↑)]\n{sig_soc}\n"
         if wt_soccer:
             db += f"\n[프로토 공식 배당표]\n" + "\n".join(wt_soccer[:80])
         if asia_lines:
@@ -2232,35 +2312,41 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
             db += f"\n\n[2026/27 실시간 순위표 & 최근 5경기]\n{st_soc[:10000]}"
         if acl_news:
             db += f"\n\n[축구·아챔 최신 뉴스]\n{acl_news}"
-        sport_batches.append(("⚽ 국내·아시아 축구", f"⚽ [{date_str} 저녁] 국내·아시아 축구(K리그·J리그·아챔) 정밀 분석", db))
+        sport_batches.append(("⚽ 국내·아시아 축구", f"⚽ [{date_str} 18시] 국내·아시아 축구(K리그·J리그·아챔) 정밀 분석", db))
 
     # ② 🏀 농구 (KBL · WKBL)
     if wt_basket or ("프로농구" in daily_news or "KBL" in daily_news or "WKBL" in daily_news):
         st_bk = fetch_domestic_standings("KBL WKBL " + " ".join(wt_basket))
+        sig_bk = analyze_domestic_proto_odds(wt_basket)
         db = f"[오늘 날짜(KST): {date_str} | 🏀 국내 농구(KBL·WKBL) 전용 분석]\n"
+        if sig_bk:
+            db += f"\n[프로토 배당 퀀트 시그널(Shin 공정승률·배당하락↓·역행함정↑·50:50경보)]\n{sig_bk}\n"
         if wt_basket:
             db += f"\n[프로토 공식 배당표]\n" + "\n".join(wt_basket[:80])
         if st_bk:
-            db += f"\n\n[2026/27 KBL·WKBL 실시간 순위표 & 최근 5경기]\n{st_bk[:10000]}"
+            db += f"\n\n[2026/27 KBL·WKBL 실시간 순위표·최근 5경기·최근 경기 스코어]\n{st_bk[:12000]}"
         if kbl_news:
-            db += f"\n\n[KBL·WKBL 부상·외국인 용병 뉴스]\n{kbl_news}"
+            db += f"\n\n[KBL·WKBL 당일 출전팀 부상·외국인 용병 뉴스]\n{kbl_news}"
         if daily_news:
             db += f"\n\n[오늘 경기 일정 뉴스]\n{daily_news}"
-        sport_batches.append(("🏀 국내 농구", f"🏀 [{date_str} 저녁] 국내 농구(KBL·WKBL) 정밀 분석", db))
+        sport_batches.append(("🏀 국내 농구", f"🏀 [{date_str} 18시] 국내 농구(KBL·WKBL) 정밀 분석", db))
 
     # ③ 🏐 배구 (V리그 남·여)
     if wt_volley or ("프로배구" in daily_news or "V리그" in daily_news):
         st_vb = fetch_domestic_standings("KOVO남 KOVO여 " + " ".join(wt_volley))
+        sig_vb = analyze_domestic_proto_odds(wt_volley)
         db = f"[오늘 날짜(KST): {date_str} | 🏐 국내 배구(V리그 남·여) 전용 분석]\n"
+        if sig_vb:
+            db += f"\n[프로토 배당 퀀트 시그널(Shin 공정승률·배당하락↓·역행함정↑·50:50경보)]\n{sig_vb}\n"
         if wt_volley:
             db += f"\n[프로토 공식 배당표]\n" + "\n".join(wt_volley[:80])
         if st_vb:
-            db += f"\n\n[2026/27 V리그 남·여 실시간 순위표 & 최근 5경기]\n{st_vb[:10000]}"
+            db += f"\n\n[2026/27 V리그 남·여 실시간 순위표·최근 5경기·최근 경기 스코어]\n{st_vb[:12000]}"
         if vleague_news:
-            db += f"\n\n[V리그 부상·외국인 주포·풀세트 뉴스]\n{vleague_news}"
+            db += f"\n\n[V리그 당일 출전팀 부상·외국인 주포·풀세트 뉴스]\n{vleague_news}"
         if daily_news:
             db += f"\n\n[오늘 경기 일정 뉴스]\n{daily_news}"
-        sport_batches.append(("🏐 국내 배구", f"🏐 [{date_str} 저녁] 국내 배구(V리그 남·여) 정밀 분석", db))
+        sport_batches.append(("🏐 국내 배구", f"🏐 [{date_str} 18시] 국내 배구(V리그 남·여) 정밀 분석", db))
 
     if not sport_batches:
         return
@@ -2269,7 +2355,7 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
     for sp_label, title, db in sport_batches:
         res = call_gemini_matches(
             title,
-            f"오늘 실제로 열리는 [{sp_label}] 경기만 다른 종목과 섞지 말고 단 한 경기도 빠짐없이 컬러 분석표·6가지 경기력·심층 최종결론·1/2/3순위픽(%)으로 분석하세요. 오늘 해당 종목 경기가 실제로 없으면 절대 지어내지 말고 '금일 예정 경기 없음'이라고만 답하세요.",
+            f"오늘 실제로 열리는 [{sp_label}] 경기만 다른 종목과 섞지 말고 분석하세요. [프로토 배당 퀀트 시그널]의 정배상승(↑) 역행함정 경기는 절대 정배 일반승/마핸을 찍지 말고 플핸·언오버 또는 과감히 ⚪ 패스 처리하세요. 50:50 혼전 구간도 승패 억지픽 금지! 오늘 해당 종목 경기가 실제로 없으면 절대 지어내지 말고 '금일 예정 경기 없음'이라고만 답하세요.",
             db,
         )
         if res and "예정 경기 없음" not in res:
@@ -2303,6 +2389,7 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
         combo_msg = call_gemini_combos(f"🎯 [{date_str} 저녁] 국내 · 아시아 최종 추천 조합", combo_rules, combined_picks)
         if combo_msg:
             send_telegram_message(combo_msg, chat_id, use_html=True)
+
 
 
 def _clean_jina_markdown(raw_text: str) -> str:
