@@ -2229,4 +2229,293 @@ def fetch_domestic_standings(active_text: str) -> str:
     if any(k in upper_t for k in ("A리그", "호주", "맥아서", "멜버시티", "멜버빅토", "시드니FC", "웰링턴", "오클랜드", "웨스턴시", "브리즈번", "퍼스글로", "센트럴코", "애들레이")):
         targets.append(("호주 A리그 2026/27 실시간 순위표 & 최근5경기", "https://www.livesport.com/kr/soccer/australia/a-league/standings/"))
     if any(k in upper_t for k in ("ACLE", "ACL", "아챔", "비셀고베", "가와사키", "요코하마", "히로시마", "부리람", "상하이")):
-        targets.append(("AFC 챔피언스리그 2026/27 실시간 순위표", "https://www.livesport.com/
+        targets.append(("AFC 챔피언스리그 2026/27 실시간 순위표", "https://www.livesport.com/kr/soccer/asia/afc-champions-league/"))
+
+    for label, url in targets:
+        try:
+            raw = fetch_via_jina(url, max_chars=28000)
+            if not raw:
+                continue
+            cleaned = _clean_jina_markdown(raw)
+            raw_lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip() and len(ln.strip()) <= 140]
+            start_pos = 0
+            for idx_l, s in enumerate(raw_lines):
+                if s.startswith("1.") or s in ("순위", "최근 점수", "오늘의 경기") or "2026/2027" in s:
+                    start_pos = idx_l
+                    break
+            kept = []
+            for s in raw_lines[start_pos:]:
+                if any(skip in s for skip in ("광고", "쿠키", "개인정보", "Livesport.com", "Copyright", "App Store", "Google Play", "아카이브", "2025/2026", "2024/2025")):
+                    if "아카이브" in s or "2025/2026" in s:
+                        break
+                    continue
+                kept.append(s)
+                if len(kept) >= 95:
+                    break
+            if kept:
+                out.append(f"[{label}]\n" + "\n".join(kept))
+        except Exception:
+            continue
+    return "\n\n".join(out)
+
+
+def analyze_domestic_proto_odds(wt_rows: list) -> str:
+    """Parse Wisetoto Proto domestic rows to compute Shin de-vigged fair probability,
+    detect Betman odds drops (↓) vs. trap rises (↑), and flag 50:50 coin-flip traps."""
+    if not wt_rows:
+        return ""
+    signals = []
+    for row in wt_rows[:60]:
+        # Find decimal odds with optional ↑ / ↓ arrows (e.g. 1.52↓, 2.15↑, 1.85)
+        clean_row = re.sub(r"\b(?:0[1-9]|1[0-2])\.(?:0[1-9]|[12]\d|3[01])\b", " ", row)
+        tokens = re.findall(r"(\d+\.\d{2})([↑↓]?)", clean_row)
+        # Filter plausible odds values (1.01 ~ 25.00)
+        odds_pairs = [(float(v), arr) for v, arr in tokens if 1.01 <= float(v) <= 25.0]
+        if len(odds_pairs) < 2:
+            continue
+        # Detect 2-way (basketball/volleyball/H/U) vs 3-way (soccer ML)
+        is_three_way = len(odds_pairs) >= 3 and any(k in row for k in ("일반", "승무패", "K리그", "J리그", "J1", "J2", "A리그", "ACL")) and not any(k in row for k in ("핸디", "언더오버", "언오버", "U/O"))
+        use_pairs = odds_pairs[:3] if is_three_way else odds_pairs[:2]
+        dec_list = [p[0] for p in use_pairs]
+        probs, margin = _shin_devig(dec_list)
+        if not probs:
+            continue
+
+        tags = []
+        # Identify favorite (lowest odds)
+        fav_idx = min(range(len(use_pairs)), key=lambda idx: use_pairs[idx][0])
+        fav_odd, fav_arr = use_pairs[fav_idx]
+        fav_prob = probs[fav_idx] * 100.0
+
+        # Signal 1: Sharp Betman odds drop (↓) vs. Trap rise (↑)
+        if fav_arr == "↓":
+            tags.append(f"🔥정배하락(↓) 자금유입({fav_odd:.2f}, Shin {fav_prob:.1f}%)")
+        elif fav_arr == "↑":
+            tags.append(f"🚨정배상승(↑) 역행함정경보({fav_odd:.2f}↑ — 정배 일반승/마핸 금지!)")
+
+        # Check underdog/other side drop
+        for idx, (odd_v, arr_v) in enumerate(use_pairs):
+            if idx != fav_idx and arr_v == "↓":
+                tags.append(f"⚡반대쪽 배당하락(↓ {odd_v:.2f}, Shin {probs[idx]*100:.1f}%)")
+
+        # Signal 2: 50:50 coin-flip warning (both sides in 1.65~2.05 range on 2-way)
+        if len(use_pairs) == 2 and all(1.65 <= p[0] <= 2.10 for p in use_pairs):
+            tags.append("⚖️50:50 혼전구간(승패 억지픽 금지 -> 언오버/플핸/패스 우선)")
+        elif fav_odd <= 1.30:
+            tags.append(f"⛔극저배당({fav_odd:.2f}<=1.30 -> 일반승 금지, 핸디/언오버 검토)")
+        elif fav_prob >= 58.0 and fav_odd >= 1.31 and fav_arr != "↑":
+            tags.append(f"✅적정주력권({fav_odd:.2f}, Shin {fav_prob:.1f}%)")
+
+        if tags:
+            short_row = row[:95].replace("\n", " ")
+            signals.append(f"• {short_row} => " + " | ".join(tags))
+    return "\n".join(signals[:35])
+
+
+def _extract_playing_domestic_teams(wt_rows: list, kw_list: tuple) -> list:
+    found = []
+    joined = " ".join(wt_rows)
+    skip = {"KBL", "WKBL", "V리그", "KOVO", "남자배구", "여자배구", "K리그", "J리그", "J1", "J2", "A리그", "ACLE", "ACL", "아챔"}
+    for kw in kw_list:
+        if kw in skip or len(kw) < 3:
+            continue
+        if kw in joined and kw not in found:
+            found.append(kw)
+    return found[:8]
+
+
+def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.datetime, win_end: datetime.datetime, chat_id: str) -> None:
+    """Guaranteed daily evening dispatch separated cleanly by sport in exact order:
+    ⚽ 축구(K리그·J리그·A리그·아챔) -> 🏀 농구(KBL·WKBL) -> 🏐 배구(V리그 남·여).
+    Weekdays 18:00~18:59 KST (1 hour before 19:00 games for final lineups & Proto odds drops) | Weekends 12:00~18:59 KST."""
+    is_weekend = now_kst.weekday() >= 5
+    hour = now_kst.hour
+    due = (is_weekend and 12 <= hour <= 18) or (not is_weekend and 18 <= hour <= 18)
+    if not due:
+        return
+
+    date_str = now_kst.strftime("%Y-%m-%d")
+    slot_name = "국내/아시아_저녁"
+    history = load_history()
+    if already_sent_slot(history, date_str, slot_name):
+        return
+
+    today_mmdd = f"{now_kst.month:02d}.{now_kst.day:02d}"
+    wt_dom = fetch_wisetoto_by_mmdd(today_mmdd, domestic_only=True)
+    wt_lines = [ln for ln in wt_dom.splitlines() if ln.strip()] if wt_dom else []
+
+    # Separate Wisetoto rows strictly by sport
+    soccer_kw = ("K리그", "J리그", "J1", "J2", "A리그", "ACLE", "ACL", "아챔", "울산HD", "전북현대", "포항스틸", "FC서울", "강원FC", "김천상무", "수원FC", "제주SK", "광주FC", "대전하나", "대구FC", "인천유나", "부천FC", "전남드래", "비셀고베", "가와사키", "요코하마", "히로시마", "멜버시티", "센트럴코", "부리람", "조호르", "상하이")
+    basket_kw = ("KBL", "WKBL", "원주DB", "서울SK", "부산KCC", "부산KC", "창원LG", "수원KT", "서울삼성", "서울삼", "고양소노", "소노", "현대모비스", "모비스", "가스공사", "가스공", "안양정관", "KB스타즈", "우리은행", "삼성생명", "신한은행", "하나은행", "BNK")
+    volley_kw = ("V리그", "KOVO", "남자배구", "여자배구", "우리카드", "우리카", "삼성화재", "삼성화", "현대건설", "현대건", "한국전력", "한국전", "현대캐피탈", "현대캐", "대한항공", "대한항", "KB손해", "KB손보", "OK저축", "도로공사", "도로공", "흥국생명", "흥국생", "GS칼텍스", "IBK기업", "페퍼저축", "페퍼", "SOOP", "숲 수퍼스")
+
+    wt_soccer = [ln for ln in wt_lines if any(k in ln for k in soccer_kw)]
+    wt_volley = [ln for ln in wt_lines if any(k in ln for k in volley_kw)]
+    wt_basket = [ln for ln in wt_lines if any(k in ln for k in basket_kw) and ln not in wt_volley]
+
+    # ESPN Asian Soccer
+    day_start = now_kst.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_end = now_kst.replace(hour=23, minute=59, second=59, microsecond=0)
+    asia_evs = []
+    for sp, lg, label in ASIA_LEAGUES:
+        asia_evs.extend(fetch_upcoming_espn_events(sp, lg, label, day_start, day_end, set()))
+    asia_lines = [e["line"] for e in asia_evs]
+    eids = [e["id"] for e in asia_evs]
+
+    # Fast Korean RSS per sport + targeted today-team injury/foreign-player news
+    daily_news = fetch_google_news_rss(f"{now_kst.month}월 {now_kst.day}일 프로농구 프로배구", max_items=6)
+    acl_news = fetch_google_news_rss("AFC 챔피언스리그 ACLE ACL2 K리그 J리그 경기", max_items=5) if (wt_soccer or asia_lines) else ""
+    bk_teams = _extract_playing_domestic_teams(wt_basket, basket_kw)
+    vb_teams = _extract_playing_domestic_teams(wt_volley, volley_kw)
+    kbl_news = fetch_google_news_rss("프로농구 KBL WKBL 부상 결장 외국인 선수", max_items=6)
+    if bk_teams:
+        kbl_team_news = fetch_google_news_rss(f"{' '.join(bk_teams[:4])} 부상 결장 외국인", max_items=6)
+        if kbl_team_news:
+            kbl_news = (kbl_news + "\n" + kbl_team_news).strip()
+    vleague_news = fetch_google_news_rss("V리그 프로배구 부상 결장 외국인 세터", max_items=6)
+    if vb_teams:
+        vb_team_news = fetch_google_news_rss(f"{' '.join(vb_teams[:4])} 부상 결장 외국인", max_items=6)
+        if vb_team_news:
+            vleague_news = (vleague_news + "\n" + vb_team_news).strip()
+
+    print(
+        f"[Domestic-Split] {date_str} | soccer={len(wt_soccer)+len(asia_lines)} basket={len(wt_basket)} volley={len(wt_volley)}",
+        flush=True,
+    )
+
+    sport_batches = []
+    # ① ⚽ 축구 (국내·아시아)
+    if wt_soccer or asia_lines:
+        st_soc = fetch_domestic_standings(" ".join(wt_soccer + asia_lines))
+        sig_soc = analyze_domestic_proto_odds(wt_soccer)
+        db = f"[오늘 날짜(KST): {date_str} | ⚽ 국내·아시아 축구 전용 분석]\n"
+        if sig_soc:
+            db += f"\n[프로토 배당 퀀트 시그널(Shin 공정승률·배당하락↓·역행함정↑)]\n{sig_soc}\n"
+        if wt_soccer:
+            db += f"\n[프로토 공식 배당표]\n" + "\n".join(wt_soccer[:80])
+        if asia_lines:
+            db += "\n\n[ESPN 아시아축구 실시간 일정]\n" + "\n".join(asia_lines)
+        if st_soc:
+            db += f"\n\n[2026/27 실시간 순위표 & 최근 5경기]\n{st_soc[:10000]}"
+        if acl_news:
+            db += f"\n\n[축구·아챔 최신 뉴스]\n{acl_news}"
+        sport_batches.append(("⚽ 국내·아시아 축구", f"⚽ [{date_str} 18시] 국내·아시아 축구(K리그·J리그·아챔) 정밀 분석", db))
+
+    # ② 🏀 농구 (KBL · WKBL)
+    if wt_basket or ("프로농구" in daily_news or "KBL" in daily_news or "WKBL" in daily_news):
+        st_bk = fetch_domestic_standings("KBL WKBL " + " ".join(wt_basket))
+        sig_bk = analyze_domestic_proto_odds(wt_basket)
+        db = f"[오늘 날짜(KST): {date_str} | 🏀 국내 농구(KBL·WKBL) 전용 분석]\n"
+        if sig_bk:
+            db += f"\n[프로토 배당 퀀트 시그널(Shin 공정승률·배당하락↓·역행함정↑·50:50경보)]\n{sig_bk}\n"
+        if wt_basket:
+            db += f"\n[프로토 공식 배당표]\n" + "\n".join(wt_basket[:80])
+        if st_bk:
+            db += f"\n\n[2026/27 KBL·WKBL 실시간 순위표·최근 5경기·최근 경기 스코어]\n{st_bk[:12000]}"
+        if kbl_news:
+            db += f"\n\n[KBL·WKBL 당일 출전팀 부상·외국인 용병 뉴스]\n{kbl_news}"
+        if daily_news:
+            db += f"\n\n[오늘 경기 일정 뉴스]\n{daily_news}"
+        sport_batches.append(("🏀 국내 농구", f"🏀 [{date_str} 18시] 국내 농구(KBL·WKBL) 정밀 분석", db))
+
+    # ③ 🏐 배구 (V리그 남·여)
+    if wt_volley or ("프로배구" in daily_news or "V리그" in daily_news):
+        st_vb = fetch_domestic_standings("KOVO남 KOVO여 " + " ".join(wt_volley))
+        sig_vb = analyze_domestic_proto_odds(wt_volley)
+        db = f"[오늘 날짜(KST): {date_str} | 🏐 국내 배구(V리그 남·여) 전용 분석]\n"
+        if sig_vb:
+            db += f"\n[프로토 배당 퀀트 시그널(Shin 공정승률·배당하락↓·역행함정↑·50:50경보)]\n{sig_vb}\n"
+        if wt_volley:
+            db += f"\n[프로토 공식 배당표]\n" + "\n".join(wt_volley[:80])
+        if st_vb:
+            db += f"\n\n[2026/27 V리그 남·여 실시간 순위표·최근 5경기·최근 경기 스코어]\n{st_vb[:12000]}"
+        if vleague_news:
+            db += f"\n\n[V리그 당일 출전팀 부상·외국인 주포·풀세트 뉴스]\n{vleague_news}"
+        if daily_news:
+            db += f"\n\n[오늘 경기 일정 뉴스]\n{daily_news}"
+        sport_batches.append(("🏐 국내 배구", f"🏐 [{date_str} 18시] 국내 배구(V리그 남·여) 정밀 분석", db))
+
+    if not sport_batches:
+        return
+
+    all_picks = []
+    for sp_label, title, db in sport_batches:
+        res = call_gemini_matches(
+            title,
+            f"오늘 실제로 열리는 [{sp_label}] 경기만 다른 종목과 섞지 말고 분석하세요. [프로토 배당 퀀트 시그널]의 정배상승(↑) 역행함정 경기는 절대 정배 일반승/마핸을 찍지 말고 플핸·언오버 또는 과감히 ⚪ 패스 처리하세요. 50:50 혼전 구간도 승패 억지픽 금지! 오늘 해당 종목 경기가 실제로 없으면 절대 지어내지 말고 '금일 예정 경기 없음'이라고만 답하세요.",
+            db,
+        )
+        if res and "예정 경기 없음" not in res:
+            send_telegram_message(res, chat_id, use_html=True)
+            ps = extract_picks_summary(res)
+            if ps:
+                all_picks.append(ps)
+            time.sleep(3)
+
+    combined_picks = "\n\n".join(all_picks)
+    history = load_history()
+    history.append(
+        {
+            "date": date_str,
+            "slot": slot_name,
+            "status": "pending" if combined_picks else "empty",
+            "event_ids": eids,
+            "picks_text": combined_picks,
+        }
+    )
+    save_history(history)
+
+    pick_count = combined_picks.count("최종 추천픽")
+    if pick_count >= 2:
+        time.sleep(3)
+        combo_rules = (
+            "반드시 아래 국내·아시아 조합을 적중률 최우선(1.31배 이상)으로 구성해 줘:\n"
+            "① 국내·아시아 주력 2폴더 (가장 확실한 ⭐ S급 2경기)\n"
+            + ("② 국내·아시아 밸류 3폴더 (1.31배 이상 일반승·핸디캡·언오버 균형 조합)" if pick_count >= 3 else "")
+        )
+        combo_msg = call_gemini_combos(f"🎯 [{date_str} 저녁] 국내 · 아시아 최종 추천 조합", combo_rules, combined_picks)
+        if combo_msg:
+            send_telegram_message(combo_msg, chat_id, use_html=True)
+
+
+
+def _clean_jina_markdown(raw_text: str) -> str:
+    if not raw_text:
+        return ""
+    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", raw_text)
+    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
+    txt = re.sub(r"https?://\S+", " ", txt)
+    txt = txt.replace("|", " ").replace("\r", "\n")
+    txt = re.sub(r"[ \t]+", " ", txt)
+    return txt
+
+
+def main() -> None:
+    now_kst = datetime.datetime.now(KST)
+    chat_id = resolve_telegram_chat_id()
+    if not chat_id:
+        return
+
+    # 경기 누락 원천 차단: 10분~105분 전 넉넉한 윈도우 (중복 방지 ID로 경기당 딱 1회, 약 1시간 전 발송 보장)
+    win_start = now_kst + datetime.timedelta(minutes=10)
+    win_end = now_kst + datetime.timedelta(minutes=105)
+    print(f"[RUN] {now_kst.strftime('%Y-%m-%d %H:%M KST')} | window: {win_start.strftime('%H:%M')}~{win_end.strftime('%H:%M')}", flush=True)
+
+    # 각 단계를 독립 try/except로 격리 -> 한 종목 API가 흔들려도 나머지 전 종목은 100% 정상 발송!
+    steps = [
+        ("Grading(07/15/23)", lambda: grade_finished_batches(now_kst, chat_id)),
+        ("Soccer(해외축구)", lambda: process_upcoming_soccer(now_kst, win_start, win_end, chat_id)),
+        ("Basketball(NBA)", lambda: process_upcoming_nba(now_kst, win_start, win_end, chat_id)),
+        ("Basketball(FIBA)", lambda: process_upcoming_fiba(now_kst, win_start, win_end, chat_id)),
+        ("Hockey(NHL)", lambda: process_upcoming_nhl(now_kst, win_start, win_end, chat_id)),
+        ("Domestic(축구·농구·배구 분리)", lambda: process_upcoming_domestic(now_kst, win_start, win_end, chat_id)),
+    ]
+    for step_name, fn in steps:
+        try:
+            fn()
+        except Exception as e:
+            print(f"[{step_name}] error (isolated): {e}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
