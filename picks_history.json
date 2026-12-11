@@ -838,14 +838,18 @@
       "07시": {
         "w": 16,
         "l": 12
+      },
+      "23시": {
+        "w": 0,
+        "l": 1
       }
     },
-    "summary_sent": false
+    "summary_sent": true
   },
   {
     "date": "2026-12-11",
     "slot": "국내/아시아_저녁",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892127"
     ],
