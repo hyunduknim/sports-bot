@@ -786,9 +786,13 @@
       "07시": {
         "w": 0,
         "l": 1
+      },
+      "23시": {
+        "w": 1,
+        "l": 1
       }
     },
-    "summary_sent": false
+    "summary_sent": true
   },
   {
     "date": "2026-12-12",
@@ -802,7 +806,7 @@
   {
     "date": "2026-12-12",
     "slot": "국내/아시아_저녁",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401877495",
       "401877519",
