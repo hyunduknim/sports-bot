@@ -104,13 +104,21 @@ def already_sent_slot(history: list, date_str: str, slot: str) -> bool:
 # 🛡️ Sniper Low-Loss Engine (두 자릿수 낙첨 원천 차단: 일일 상한 + 피나클 샤프 사전 필터)
 # Based on selective betting / Pinnacle Shin no-vig + CLV steam-move filtering
 # ==============================================================================
-DAILY_MAX_PICKS = 14
+SPORT_DAILY_CAPS = {
+    "해외축구": 6,
+    "NBA": 3,
+    "NHL": 3,
+    "국내": 3,
+}
 
 
-def count_today_picks(history: list, date_str: str) -> int:
+def count_today_picks(history: list, date_str: str, sport_prefix: str = "") -> int:
     total = 0
     for item in history:
         if item.get("date") == date_str and item.get("status") in ("pending", "graded"):
+            slot = item.get("slot", "")
+            if sport_prefix and not slot.startswith(sport_prefix):
+                continue
             pt = item.get("picks_text", "")
             total += pt.count("최종 추천픽")
     return total
@@ -1806,17 +1814,11 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
     standings = fetch_espn_standings("basketball", "nba")
     nba_refs = fetch_nba_referees()
 
-    remaining_budget = max(0, DAILY_MAX_PICKS - count_today_picks(history, date_str))
+    remaining_budget = max(0, SPORT_DAILY_CAPS["NBA"] - count_today_picks(history, date_str, "NBA"))
     if remaining_budget <= 0:
-        print(f"[NBA-Sniper] Daily cap ({DAILY_MAX_PICKS}) reached — skipping low-priority slate.", flush=True)
+        print(f"[NBA-Sniper] NBA daily cap ({SPORT_DAILY_CAPS['NBA']}) reached — skipping.", flush=True)
         return
     nba_max_picks = min(3, remaining_budget)
-    events, dropped_evs = pre_filter_sniper_events(events, sgo, max_candidates=5)
-    remaining_budget = max(0, DAILY_MAX_PICKS - count_today_picks(history, date_str))
-    if remaining_budget <= 0:
-        print(f"[NHL-Sniper] Daily cap ({DAILY_MAX_PICKS}) reached — skipping.", flush=True)
-        return
-    nhl_max_picks = min(3, remaining_budget)
     events, dropped_evs = pre_filter_sniper_events(events, sgo, max_candidates=5)
     chunk_size = 5
     total_chunks = (len(events) + chunk_size - 1) // chunk_size
@@ -1908,6 +1910,13 @@ def process_upcoming_nhl(now_kst: datetime.datetime, win_start: datetime.datetim
     wisetoto = fetch_wisetoto_by_mmdd(f"{now_kst.month:02d}.{now_kst.day:02d}")
     sgo = fetch_sportsgameodds("NHL", win_start - datetime.timedelta(minutes=30), win_end + datetime.timedelta(minutes=30))
     goalie_news = fetch_en_news_rss("NHL confirmed starting goalies today", max_items=10)
+
+    remaining_budget = max(0, SPORT_DAILY_CAPS["NHL"] - count_today_picks(history, date_str, "NHL"))
+    if remaining_budget <= 0:
+        print(f"[NHL-Sniper] NHL daily cap ({SPORT_DAILY_CAPS['NHL']}) reached — skipping.", flush=True)
+        return
+    nhl_max_picks = min(3, remaining_budget)
+    events, dropped_evs = pre_filter_sniper_events(events, sgo, max_candidates=5)
 
     chunk_size = 5
     total_chunks = (len(events) + chunk_size - 1) // chunk_size
@@ -2020,9 +2029,9 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
     all_eids = []
     chunk_size = 5
 
-    remaining_budget = max(0, DAILY_MAX_PICKS - count_today_picks(history, date_str))
+    remaining_budget = max(0, SPORT_DAILY_CAPS["해외축구"] - count_today_picks(history, date_str, "해외축구"))
     if remaining_budget <= 0:
-        print(f"[Soccer-Sniper] Daily cap ({DAILY_MAX_PICKS}) reached — skipping.", flush=True)
+        print(f"[Soccer-Sniper] Soccer daily cap ({SPORT_DAILY_CAPS['해외축구']}) reached — skipping.", flush=True)
         return
 
     for label, lg_evs in grouped_by_league.items():
