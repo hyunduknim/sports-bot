@@ -787,9 +787,13 @@
       "15시": {
         "w": 8,
         "l": 2
+      },
+      "23시": {
+        "w": 8,
+        "l": 8
       }
     },
-    "summary_sent": false
+    "summary_sent": true
   },
   {
     "date": "2026-12-13",
@@ -852,7 +856,7 @@
   {
     "date": "2026-12-13",
     "slot": "국내/아시아_저녁",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401877507",
       "401877506",
@@ -868,7 +872,7 @@
   {
     "date": "2026-12-13",
     "slot": "해외축구(20:15)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401875514",
       "401875514"
@@ -878,7 +882,7 @@
   {
     "date": "2026-12-13",
     "slot": "해외축구(20:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401875007",
       "401875007"
