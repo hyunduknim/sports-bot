@@ -680,6 +680,76 @@ def fetch_nhl_official_advanced(playing_teams: set) -> str:
     return "\n".join(out)
 
 
+
+
+def fetch_moneypuck_nhl(playing_teams: set) -> str:
+    """Fetch 2026-27 NHL 5v5 xGF%, High-Danger Shots, and Goalie GSAx (Goals Saved Above Expected) from MoneyPuck."""
+    now_k = datetime.datetime.now(KST)
+    season_yr = now_k.year if now_k.month >= 9 else now_k.year - 1
+    base = f"https://moneypuck.com/moneypuck/playerData/seasonSummary/{season_yr}/regular"
+    headers = {"User-Agent": "Mozilla/5.0"}
+    out = []
+
+    team_kw = {t.lower() for t in playing_teams}
+    # 1) Team 5v5 xGF% & High-Danger Shots
+    try:
+        r = requests.get(f"{base}/teams.csv", headers=headers, timeout=12)
+        if r.ok and "xGoalsPercentage" in r.text:
+            t_lines = []
+            for row in csv.DictReader(io.StringIO(r.text)):
+                if (row.get("situation") or "").strip() != "5on5":
+                    continue
+                t_name = (row.get("name") or row.get("team") or "").strip()
+                t_abbr = (row.get("team") or "").strip()
+                if team_kw and not any(t_abbr.lower() in tk or t_name.lower() in tk or tk in t_name.lower() for tk in team_kw):
+                    # Also match if any word of ESPN team name matches MoneyPuck team name
+                    if not any(w in t_name.lower() for tk in team_kw for w in tk.split() if len(w) >= 4):
+                        continue
+                xgf_pct = round(float(row.get("xGoalsPercentage") or 0) * 100.0, 1)
+                xg_for = round(float(row.get("xGoalsFor") or 0), 1)
+                xg_ag = round(float(row.get("xGoalsAgainst") or 0), 1)
+                hd_for = row.get("highDangerShotsFor") or "0"
+                hd_ag = row.get("highDangerShotsAgainst") or "0"
+                t_lines.append(f"- {t_abbr}({t_name}): 5v5 xGF% {xgf_pct}% (xGF {xg_for} / xGA {xg_ag}, 고위험슈팅 {hd_for}:{hd_ag})")
+            if t_lines:
+                out.append("[MoneyPuck 5v5 기대득점률(xGF%) · 고위험 슈팅]")
+                out.extend(t_lines[:20])
+    except Exception as e:
+        print(f"MoneyPuck teams error: {e}", flush=True)
+
+    # 2) Goalie GSAx (Goals Saved Above Expected = xGoals - goals)
+    try:
+        r2 = requests.get(f"{base}/goalies.csv", headers=headers, timeout=12)
+        if r2.ok and "xGoals" in r2.text:
+            g_rows = []
+            for row in csv.DictReader(io.StringIO(r2.text)):
+                if (row.get("situation") or "").strip() != "all":
+                    continue
+                gp = int(float(row.get("games_played") or 0))
+                if gp < 3:
+                    continue
+                t_abbr = (row.get("team") or "").strip()
+                if team_kw and not any(t_abbr.lower() in tk or tk in t_abbr.lower() for tk in team_kw):
+                    pass  # keep filtering light via team abbr or include top active goalies if abbrs don't match
+                nm = (row.get("name") or "").strip()
+                xg = float(row.get("xGoals") or 0)
+                ga = float(row.get("goals") or 0)
+                gsax = round(xg - ga, 2)
+                ong = float(row.get("ongoal") or 0)
+                sv = round(((ong - ga) / ong * 100.0), 1) if ong > 0 else 0.0
+                g_rows.append((gp, t_abbr, nm, gsax, sv))
+            if g_rows:
+                # Sort by games played descending, show up to 24
+                g_rows.sort(reverse=True)
+                g_lines = [f"- {ab} {nm}({gp}G): GSAx {gsax:+.2f}골 / SV% {sv}%" for gp, ab, nm, gsax, sv in g_rows[:24]]
+                out.append("\n[MoneyPuck 골리 기대실점대비 선방(GSAx: +면 거품아닌 진짜 실력)]")
+                out.extend(g_lines)
+    except Exception as e:
+        print(f"MoneyPuck goalies error: {e}", flush=True)
+
+    return "\n".join(out)
+
+
 def fetch_fatigue_b2b(sport: str, league: str, now_kst: datetime.datetime, playing_teams: set) -> str:
     if not playing_teams:
         return ""
@@ -1821,6 +1891,84 @@ def fetch_nba_schedule_density_and_altitude(now_kst: datetime.datetime, events: 
     return "\n".join(lines)
 
 
+
+
+def fetch_nba_com_advanced(playing_teams: set) -> str:
+    """Fetch official NBA.com Advanced Team Stats (Pace, ORtg, DRtg, NetRtg, TS%) with zero API key."""
+    if not playing_teams:
+        return ""
+    now_k = datetime.datetime.now(KST)
+    s_yr = now_k.year if now_k.month >= 8 else now_k.year - 1
+    season_str = f"{s_yr}-{str(s_yr + 1)[2:]}"
+    url = "https://stats.nba.com/stats/leaguedashteamstats"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Referer": "https://www.nba.com/",
+        "Origin": "https://www.nba.com",
+        "Accept": "application/json, text/plain, */*",
+        "x-nba-stats-origin": "stats",
+        "x-nba-stats-token": "true",
+    }
+    params = {
+        "MeasureType": "Advanced",
+        "PerMode": "PerGame",
+        "PlusMinus": "N",
+        "PaceAdjust": "N",
+        "Rank": "N",
+        "LeagueID": "00",
+        "Season": season_str,
+        "SeasonType": "Regular Season",
+        "PORound": "0",
+        "Outcome": "",
+        "Location": "",
+        "Month": "0",
+        "SeasonSegment": "",
+        "DateFrom": "",
+        "DateTo": "",
+        "OpponentTeamID": "0",
+        "VsConference": "",
+        "VsDivision": "",
+        "GameSegment": "",
+        "Period": "0",
+        "ShotClockRange": "",
+        "LastNGames": "0",
+        "GameScope": "",
+        "PlayerExperience": "",
+        "PlayerPosition": "",
+        "StarterBench": "",
+        "TwoWay": "0",
+        "GameSubtype": "",
+    }
+    try:
+        r = requests.get(url, headers=headers, params=params, timeout=10)
+        if not r.ok:
+            return ""
+        rs = (r.json().get("resultSets") or [{}])[0]
+        hdrs = rs.get("headers") or []
+        rows = rs.get("rowSet") or []
+        if not hdrs or not rows:
+            return ""
+        idx = {h: i for i, h in enumerate(hdrs)}
+        low_teams = {t.lower() for t in playing_teams}
+        lines = []
+        for row in rows:
+            t_name = str(row[idx["TEAM_NAME"]])
+            tl = t_name.lower()
+            if not any(lt in tl or tl in lt or any(w in tl for w in lt.split() if len(w) >= 4) for lt in low_teams):
+                continue
+            pace = round(float(row[idx["PACE"]]), 1)
+            ortg = round(float(row[idx["OFF_RATING"]]), 1)
+            drtg = round(float(row[idx["DEF_RATING"]]), 1)
+            nrtg = round(float(row[idx["NET_RATING"]]), 1)
+            ts = round(float(row[idx["TS_PCT"]]) * 100.0, 1)
+            lines.append(f"- {t_name}: Pace {pace} | ORtg {ortg} / DRtg {drtg} (Net {nrtg:+.1f}) | TS% {ts}%")
+        if lines:
+            return "[NBA.com 공식 고급 지표 (템포 Pace · 공격/수비 효율 ORtg/DRtg · NetRtg)]\n" + "\n".join(lines)
+    except Exception as e:
+        print(f"NBA.com advanced error: {e}", flush=True)
+    return ""
+
+
 def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetime, win_end: datetime.datetime, chat_id: str) -> None:
     history = load_history()
     sent_ids = get_sent_event_ids(history)
@@ -1856,6 +2004,7 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
         match_details = fetch_espn_match_details("basketball", "nba", chunk_evs)
         roto_inj = fetch_rotowire_nba_injuries(teams)
         nba_proj = fetch_nba_quant_projection(chunk_evs)
+        nba_adv = fetch_nba_com_advanced(teams)
 
         data_block = f"[경기 시작 약 1시간 전 NBA 대상 경기 ({idx + 1}/{total_chunks})]\n" + "\n".join(e["line"] for e in chunk_evs)
         if wisetoto:
@@ -1864,6 +2013,8 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
             data_block += f"\n\n[SportsGameOdds 피나클/해외 배당 & 샤프 배당 하락 흐름]\n{sgo}"
         if nba_proj:
             data_block += f"\n\n[NBA 자체 퀀트 모델 예상 스코어·합계·마진 (언오버 기준점 대조 필수)]\n{nba_proj}"
+        if nba_adv:
+            data_block += f"\n\n{nba_adv}"
         if inj:
             data_block += f"\n\n[경기 1시간 전 ESPN NBA 공식 부상자 명단]\n{inj}"
         if roto_inj:
@@ -1949,6 +2100,7 @@ def process_upcoming_nhl(now_kst: datetime.datetime, win_start: datetime.datetim
         chunk_evs = events[idx * chunk_size : (idx + 1) * chunk_size]
         chunk_teams = {e["home"] for e in chunk_evs} | {e["away"] for e in chunk_evs}
         nhl_adv = fetch_nhl_official_advanced(chunk_teams)
+        moneypuck = fetch_moneypuck_nhl(chunk_teams)
         b2b = fetch_fatigue_b2b("hockey", "nhl", now_kst, chunk_teams)
         nhl_details = fetch_espn_match_details("hockey", "nhl", chunk_evs)
 
@@ -1959,6 +2111,8 @@ def process_upcoming_nhl(now_kst: datetime.datetime, win_start: datetime.datetim
             data_block += f"\n\n[SportsGameOdds 피나클/해외 배당 & 샤프 배당 하락 흐름]\n{sgo}"
         if nhl_adv:
             data_block += f"\n\n[NHL 공식 고급 지표 (홈/원정·득실·PP%/PK%·슈팅)]\n{nhl_adv}"
+        if moneypuck:
+            data_block += f"\n\n{moneypuck}"
         if b2b:
             data_block += f"\n\n[NHL 팀별 백투백(B2B) 및 휴식일 피로도]\n{b2b}"
         if nhl_details:
