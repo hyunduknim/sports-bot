@@ -13,8 +13,8 @@ import requests
 from google import genai
 from google.genai import types
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip().strip('"').strip("'")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip().strip('"').strip("'")
 SPORTSGAMEODDS_KEY = os.environ.get("SPORTSGAMEODDS_KEY", "").strip().strip('"').strip("'")
 STATSHAWK_KEY = os.environ.get("STATSHAWK_KEY", "").strip().strip('"').strip("'")
 HISTORY_FILE = "picks_history.json"
@@ -422,6 +422,25 @@ def _shin_devig(dec_odds: list[float]) -> tuple[list[float], float]:
     return [p / psum for p in probs], margin_pct
 
 
+
+
+def _kelly_unit_tag(prob_pct: float, dec_odds: float) -> str:
+    """Quarter-Kelly stake sizing (from NBA-Machine-Learning-Sports-Betting):
+    classifies edge + confidence into 2u / 1u / 0.5u units."""
+    if not prob_pct or not dec_odds or dec_odds <= 1.0:
+        return ""
+    p = prob_pct / 100.0
+    q = 1.0 - p
+    b = dec_odds - 1.0
+    full_kelly = (b * p - q) / b if b > 0 else 0.0
+    q_kelly = max(0.0, full_kelly * 0.25)
+    if (q_kelly >= 0.03 and prob_pct >= 62.0) or (prob_pct >= 70.0 and dec_odds >= 1.31):
+        return "🔥2유닛 강승부"
+    if q_kelly >= 0.008 or (prob_pct >= 60.0 and dec_odds >= 1.31):
+        return "✅1유닛 기본"
+    return "💧0.5유닛 소액"
+
+
 def fetch_sportsgameodds(league_ids: str, start_kst: datetime.datetime, end_kst: datetime.datetime) -> str:
     if not SPORTSGAMEODDS_KEY:
         return ""
@@ -524,7 +543,8 @@ def fetch_sportsgameodds(league_ids: str, start_kst: datetime.datetime, end_kst:
                 if cur_dec or shin_p or cur_line:
                     info = f"{label}({d['tag']} {cur_line} {cur_dec if cur_dec else d['cur_am']}".strip()
                     if shin_p:
-                        info += f" | Shin진짜승률 {shin_p}%/적정배당 {shin_f}"
+                        u_tag = _kelly_unit_tag(shin_p, cur_dec) if cur_dec else ""
+                        info += f" | Shin진짜승률 {shin_p}%/적정배당 {shin_f}" + (f"/{u_tag}" if u_tag else "")
                     info += f"){move_tag}"
                     parts.append(info)
             if parts:
@@ -703,11 +723,15 @@ def fetch_fatigue_b2b(sport: str, league: str, now_kst: datetime.datetime, playi
     return "\n".join(lines)
 
 
-def _dixon_coles_probs(elo_home: float, elo_away: float, home_adv: float = 65.0) -> dict:
+def _dixon_coles_probs(elo_home: float, elo_away: float, home_adv: float = 65.0, is_cup: bool = False) -> dict:
     diff = (elo_home + home_adv) - elo_away
     exp_h = 1.0 / (1.0 + 10.0 ** (-diff / 400.0))
     lam_h = max(0.45, min(3.2, 1.35 * (0.55 + 0.9 * exp_h)))
     lam_a = max(0.35, min(2.9, 1.35 * (1.45 - 0.9 * exp_h)))
+    if is_cup:
+        # Cup/Knockout modifier (ai-football-prediction-engine): -8% goal expectancy
+        lam_h = max(0.40, lam_h * 0.92)
+        lam_a = max(0.32, lam_a * 0.92)
     rho = -0.10
 
     def pois(k: int, lam: float) -> float:
@@ -726,10 +750,12 @@ def _dixon_coles_probs(elo_home: float, elo_away: float, home_adv: float = 65.0)
 
     p_home = p_draw = p_away = p_over25 = 0.0
     total = 0.0
+    score_probs = []
     for hg in range(7):
         for ag in range(7):
             prob = pois(hg, lam_h) * pois(ag, lam_a) * tau(hg, ag)
             total += prob
+            score_probs.append((prob, f"{hg}-{ag}"))
             if hg > ag:
                 p_home += prob
             elif hg == ag:
@@ -745,17 +771,22 @@ def _dixon_coles_probs(elo_home: float, elo_away: float, home_adv: float = 65.0)
             p_away / total * 100,
             p_over25 / total * 100,
         )
+        score_probs = [(p / total * 100.0, sc) for p, sc in score_probs]
+    score_probs.sort(reverse=True)
+    top_scores = ", ".join(f"{sc}({p:.1f}%)" for p, sc in score_probs[:3])
     return {
         "home": round(p_home, 1),
         "draw": round(p_draw, 1),
         "away": round(p_away, 1),
         "over25": round(p_over25, 1),
+        "under25": round(100.0 - p_over25, 1),
         "lam_h": round(lam_h, 2),
         "lam_a": round(lam_a, 2),
+        "top_scores": top_scores,
     }
 
 
-def fetch_clubelo_and_dixon_coles(now_kst: datetime.datetime, matchups: list) -> str:
+def fetch_clubelo_and_dixon_coles(now_kst: datetime.datetime, matchups: list, is_cup: bool = False) -> str:
     if not matchups:
         return ""
     d_str = now_kst.strftime("%Y-%m-%d")
@@ -789,11 +820,12 @@ def fetch_clubelo_and_dixon_coles(now_kst: datetime.datetime, matchups: list) ->
             hc, he = find_elo(h_name)
             ac, ae = find_elo(a_name)
             if he and ae:
-                dc = _dixon_coles_probs(he, ae)
+                dc = _dixon_coles_probs(he, ae, is_cup=is_cup)
                 out.append(
                     f"- {h_name}(Elo {he:.0f}) vs {a_name}(Elo {ae:.0f}) | "
                     f"Dixon-Coles 확률: 홈승 {dc['home']}% / 무 {dc['draw']}% / 원정승 {dc['away']}% | "
-                    f"기대득점 {dc['lam_h']}:{dc['lam_a']} (오버2.5 {dc['over25']}%)"
+                    f"기대득점 {dc['lam_h']}:{dc['lam_a']} (오버2.5 {dc['over25']}% · 언더2.5 {dc['under25']}%) | "
+                    f"예상스코어 Top3: {dc['top_scores']}"
                 )
         return "\n".join(out)
     except Exception as e:
@@ -1437,8 +1469,8 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 [/분석표]
 🔍 전력·전술 매치업: 실제 확정 선발·부상 결장자·선발 골리 이름을 명시하고, 양 팀 공수 전술 상성(예: 압박·역습·외곽/페인트존·파워플레이·xG/SAT% 격차)과 체력·동기부여 차이를 전문가 시각으로 깊이 있게 3~4문장 분석
 🏦 오즈메이커·배당: 피나클 오프닝→현재 배당 변화(스팀유입↓/역행↑)·Shin 공정승률(%)·베트맨 프로토 배당 및 기대값(EV%)을 근거로 오즈메이커가 이 경기를 어떻게 보고 있는지 2문장 해석
-🎯 승부 시나리오: 초반 전개 → 핵심 승부처 → 예상 스코어 흐름과 가장 주의할 반전 변수 1가지를 짚은 뒤, 일반승·핸디캡·언오버 중 왜 아래 최종 픽이 가장 적중 확률이 높은지 3~4문장 논리적 결론
-🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 엄선] + 가장 확실한 픽 1개 + 프로토 배당 + (적중확률 OO%) + 배지(🟢/🟡/🟣)
+🎯 승부 시나리오: 초반 전개 → 핵심 승부처 → 예상 스코어(축구는 Dixon-Coles 예상스코어 Top3 인용)와 가장 주의할 반전 변수 1가지를 짚은 뒤, 일반승·핸디캡·언오버 중 왜 아래 최종 픽이 가장 적중 확률이 높은지 3~4문장 논리적 결론
+🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 엄선] + [🔥2유닛 강승부 / ✅1유닛 기본 / 💧0.5유닛 소액] + 가장 확실한 픽 1개 + 프로토 배당 + (적중확률 OO%) + 배지(🟢/🟡/🟣)
 └ 안전 대안: (보조로 묶기 좋은 안전 픽 1줄, 없으면 생략)
 
 5) 주의: 이 메시지 안에 조합은 넣지 마세요 (2경기 이상 추천픽이 나오면 마지막에 별도 조합 메시지로 발송합니다).
@@ -2046,7 +2078,8 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
             matchups = [(e["home"], e["away"]) for e in chunk_evs]
             soc_teams = {e["home"] for e in chunk_evs} | {e["away"] for e in chunk_evs}
 
-            dc_text = fetch_clubelo_and_dixon_coles(now_kst, matchups)
+            is_cup_lg = label in ("챔피언스리그", "유로파리그", "컨퍼런스리그", "카라바오컵", "코파이탈리아", "코파델레이", "DFB포칼")
+            dc_text = fetch_clubelo_and_dixon_coles(now_kst, matchups, is_cup=is_cup_lg)
             xg_text = fetch_understat_xg({label}, soc_teams)
             fd_text = fetch_football_data_stats({label}, soc_teams)
             soc_details = fetch_espn_match_details(sp, lg, chunk_evs)
@@ -2304,7 +2337,8 @@ def analyze_domestic_proto_odds(wt_rows: list) -> str:
         elif fav_odd <= 1.30:
             tags.append(f"⛔극저배당({fav_odd:.2f}<=1.30 -> 일반승 금지, 핸디/언오버 검토)")
         elif fav_prob >= 58.0 and fav_odd >= 1.31 and fav_arr != "↑":
-            tags.append(f"✅적정주력권({fav_odd:.2f}, Shin {fav_prob:.1f}%)")
+            u_tag = _kelly_unit_tag(fav_prob, fav_odd)
+            tags.append(f"✅적정주력권({fav_odd:.2f}, Shin {fav_prob:.1f}%, {u_tag})")
 
         if tags:
             short_row = row[:95].replace("\n", " ")
