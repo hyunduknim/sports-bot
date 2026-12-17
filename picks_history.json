@@ -4,25 +4,6 @@
     "chat_id": "7170088231"
   },
   {
-    "meta": "daily_tally",
-    "date": "2026-12-10",
-    "slots": {
-      "07시": {
-        "w": 6,
-        "l": 7
-      },
-      "15시": {
-        "w": 2,
-        "l": 1
-      },
-      "23시": {
-        "w": 2,
-        "l": 1
-      }
-    },
-    "summary_sent": true
-  },
-  {
     "date": "2026-12-10",
     "slot": "NHL(09:00)",
     "status": "graded",
@@ -887,7 +868,7 @@
   {
     "date": "2026-12-17",
     "slot": "NBA(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910117",
       "401910118",
@@ -900,7 +881,7 @@
   {
     "date": "2026-12-17",
     "slot": "NBA(09:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910122",
       "401910123"
@@ -910,7 +891,7 @@
   {
     "date": "2026-12-17",
     "slot": "NHL(09:30)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892942"
     ],
@@ -919,7 +900,7 @@
   {
     "date": "2026-12-17",
     "slot": "NHL(11:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892943",
       "401892944"
@@ -929,10 +910,21 @@
   {
     "date": "2026-12-17",
     "slot": "NHL(12:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892945"
     ],
     "picks_text": "[아이스하키 | 12월 17일 12:00 KST] 베이거스 골든 나이츠(홈) vs 산호세 샤크스(원정)\n🌿 최종 추천픽: [⭐ S급 주력] [✅1유닛 기본] 베이거스 골든 나이츠 일반승 1.40배 (적중확률 69%) 🟢"
+  },
+  {
+    "meta": "daily_tally",
+    "date": "2026-12-17",
+    "slots": {
+      "15시": {
+        "w": 4,
+        "l": 4
+      }
+    },
+    "summary_sent": false
   }
 ]
