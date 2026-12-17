@@ -30,6 +30,9 @@ MODELS = [
 ]
 
 SOCCER_LEAGUES = [
+    ("soccer", "uefa.champions", "챔피언스리그"),
+    ("soccer", "uefa.europa", "유로파리그"),
+    ("soccer", "uefa.europa.conf", "컨퍼런스리그"),
     ("soccer", "eng.1", "EPL"),
     ("soccer", "esp.1", "라리가"),
     ("soccer", "ita.1", "세리에A"),
@@ -42,9 +45,6 @@ SOCCER_LEAGUES = [
     ("soccer", "ita.coppa_italia", "코파이탈리아"),
     ("soccer", "esp.copa_del_rey", "코파델레이"),
     ("soccer", "ger.dfb_pokal", "DFB포칼"),
-    ("soccer", "uefa.champions", "챔피언스리그"),
-    ("soccer", "uefa.europa", "유로파리그"),
-    ("soccer", "uefa.europa.conf", "컨퍼런스리그"),
     ("soccer", "uefa.nations", "네이션스리그"),
 ]
 
@@ -105,7 +105,7 @@ def already_sent_slot(history: list, date_str: str, slot: str) -> bool:
 # Based on selective betting / Pinnacle Shin no-vig + CLV steam-move filtering
 # ==============================================================================
 SPORT_DAILY_CAPS = {
-    "해외축구": 6,
+    "해외축구": 8,
     "NBA": 4,
     "NHL": 4,
     "국내": 3,
