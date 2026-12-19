@@ -105,10 +105,10 @@ def already_sent_slot(history: list, date_str: str, slot: str) -> bool:
 # Based on selective betting / Pinnacle Shin no-vig + CLV steam-move filtering
 # ==============================================================================
 SPORT_DAILY_CAPS = {
-    "해외축구": 8,
-    "NBA": 4,
-    "NHL": 4,
-    "국내": 3,
+    "해외축구": 16,
+    "NBA": 8,
+    "NHL": 8,
+    "국내": 6,
 }
 
 
@@ -1989,8 +1989,7 @@ def process_upcoming_nba(now_kst: datetime.datetime, win_start: datetime.datetim
     if remaining_budget <= 0:
         print(f"[NBA-Sniper] NBA daily cap ({SPORT_DAILY_CAPS['NBA']}) reached — skipping.", flush=True)
         return
-    nba_max_picks = min(4, remaining_budget)
-    events, dropped_evs = pre_filter_sniper_events(events, sgo, max_candidates=4)
+    nba_max_picks = min(len(events), remaining_budget)
     chunk_size = 3
     total_chunks = (len(events) + chunk_size - 1) // chunk_size
     all_picks_blocks = []
@@ -2089,8 +2088,7 @@ def process_upcoming_nhl(now_kst: datetime.datetime, win_start: datetime.datetim
     if remaining_budget <= 0:
         print(f"[NHL-Sniper] NHL daily cap ({SPORT_DAILY_CAPS['NHL']}) reached — skipping.", flush=True)
         return
-    nhl_max_picks = min(4, remaining_budget)
-    events, dropped_evs = pre_filter_sniper_events(events, sgo, max_candidates=4)
+    nhl_max_picks = min(len(events), remaining_budget)
 
     chunk_size = 3
     total_chunks = (len(events) + chunk_size - 1) // chunk_size
@@ -2216,12 +2214,7 @@ def process_upcoming_soccer(now_kst: datetime.datetime, win_start: datetime.date
             break
         sp, lg = league_lookup[label]
         is_high_variance_cup = label in ("유로파리그", "컨퍼런스리그")
-        max_cand = 3 if is_high_variance_cup else 4
-        lg_max_picks = min(3 if is_high_variance_cup else 4, remaining_budget)
-        all_eids.extend([e["id"] for e in lg_evs])  # Mark all seen so dropped coin-flips aren't re-processed
-        lg_evs, dropped_soc = pre_filter_sniper_events(lg_evs, sgo, max_candidates=max_cand)
-        if dropped_soc:
-            print(f"[Soccer-Sniper] {label}: kept top {len(lg_evs)} sharp games, filtered out {len(dropped_soc)} low-edge games", flush=True)
+        lg_max_picks = min(len(lg_evs), remaining_budget)
         soc_standings = fetch_espn_standings(sp, lg)
         total_chunks = (len(lg_evs) + chunk_size - 1) // chunk_size
 
