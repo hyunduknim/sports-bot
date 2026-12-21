@@ -5,16 +5,6 @@
   },
   {
     "date": "2026-12-13",
-    "slot": "해외축구(03:00)",
-    "status": "graded",
-    "event_ids": [
-      "401885371",
-      "401885371"
-    ],
-    "picks_text": "[축구 | 12월 13일 03:00 한국시간] 마리티무(홈) vs 히우 아브(원정)\n💰 배당: 피나클 시장가 기준 마리티무 승 2.05, 무승부 3.25, 2.5 기준 언더 1.68 형성되며 실시간 자금이 저득점 방면으로 집중 유입\n🌿 최종 추천픽: [A급 추천] 2.5 기준 언더 (신뢰도 67%) 🟡"
-  },
-  {
-    "date": "2026-12-13",
     "slot": "NHL(03:00)",
     "status": "empty",
     "event_ids": [
@@ -783,7 +773,7 @@
   {
     "date": "2026-12-20",
     "slot": "NHL(03:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892962",
       "401892963"
@@ -793,7 +783,7 @@
   {
     "date": "2026-12-20",
     "slot": "NBA(08:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910145"
     ],
@@ -813,7 +803,7 @@
   {
     "date": "2026-12-20",
     "slot": "NBA(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910146",
       "401910147",
@@ -824,7 +814,7 @@
   {
     "date": "2026-12-20",
     "slot": "NHL(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892964",
       "401892965",
@@ -837,7 +827,7 @@
   {
     "date": "2026-12-20",
     "slot": "NHL(12:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892969"
     ],
@@ -846,7 +836,7 @@
   {
     "date": "2026-12-20",
     "slot": "국내/아시아_저녁",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892118"
     ],
@@ -855,7 +845,7 @@
   {
     "date": "2026-12-21",
     "slot": "해외축구(05:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401882763",
       "401885359"
@@ -865,7 +855,7 @@
   {
     "date": "2026-12-21",
     "slot": "NBA(05:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910149",
       "401910150",
@@ -878,7 +868,7 @@
   {
     "date": "2026-12-21",
     "slot": "NHL(07:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892971",
       "401892973",
@@ -889,7 +879,7 @@
   {
     "date": "2026-12-21",
     "slot": "NBA(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910154",
       "401910155",
@@ -901,7 +891,7 @@
   {
     "date": "2026-12-21",
     "slot": "NHL(09:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401892974",
       "401892975",
@@ -913,10 +903,21 @@
   {
     "date": "2026-12-21",
     "slot": "NBA(12:00)",
-    "status": "pending",
+    "status": "graded",
     "event_ids": [
       "401910158"
     ],
     "picks_text": "[농구 | 2026-12-21 12:00 KST] 로스앤젤레스 클리퍼스(홈) vs 인디애나 페이서스(원정)\n🌿 최종 추천픽: [A급 엄선] + [✅1유닛] + 인디애나 페이서스 승리 + 1.53배 + (적중확률 63%) + 🟢"
+  },
+  {
+    "meta": "daily_tally",
+    "date": "2026-12-21",
+    "slots": {
+      "15시": {
+        "w": 18,
+        "l": 5
+      }
+    },
+    "summary_sent": false
   }
 ]
