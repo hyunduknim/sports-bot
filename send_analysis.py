@@ -243,6 +243,8 @@ def format_telegram_html(text: str) -> str:
         ("🔍 전력·전술 매치업:", "🔍 <b>전력·전술 매치업</b> |"),
         ("🏦 오즈메이커·배당:", "🏦 <b>오즈메이커·배당</b> |"),
         ("🎯 승부 시나리오:", "🎯 <b>승부 시나리오</b> |"),
+        ("📈 경기력분석:", "📈 <b>경기력분석</b> |"),
+        ("💹 배당분석:", "💹 <b>배당분석</b> |"),
         ("• 시즌기록:", "🟦 <code>시즌기록</code> <b>|</b>"),
         ("• 최근 5경기 전적:", "🟩 <code>최근 5경기</code> <b>|</b>"),
         ("• 상대방과 전적:", "🟪 <code>상대전적</code> <b>|</b>"),
@@ -1537,8 +1539,8 @@ def call_gemini_matches(title: str, guide: str, data_block: str) -> str:
 득실지표 | (득실/핵심) | (득실/핵심)
 배당공정 | (프로토/Shin)| (프로토/Shin)
 [/분석표]
-🔍 전력·전술 매치업: 확정 선발·핵심 결장·골리·전술 상성 핵심 딱 1줄
-🏦 오즈메이커·배당: 피나클 오프닝→현재 배당 변화(↓/↑)·Shin 공정승률(%)·베트맨 EV% 핵심 딱 1줄
+📈 경기력분석: 순위·최근5전·득실·확정 선발/결장/골리·전술 상성 등 오직 경기력 위주 핵심 딱 1줄
+💹 배당분석: 오프닝→현재 배당 변화(↓/↑)·Shin 공정승률(%)·베트맨 EV%·역행 여부 등 오직 배당 위주 핵심 딱 1줄
 🎯 승부 시나리오: 예상 스코어/흐름 + 왜 이 픽이 가장 안전한지 핵심 딱 1줄
 🌿 최종 추천픽: [⭐ S급 주력] 또는 [A급 엄선] + [🔥2유닛 / ✅1유닛 / 💧0.5유닛] + 픽 1개 + 배당 + (적중확률 OO%) + 배지(🟢/🟡/🟣)
 
@@ -2507,10 +2509,10 @@ def _extract_playing_domestic_teams(wt_rows: list, kw_list: tuple) -> list:
 def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.datetime, win_end: datetime.datetime, chat_id: str) -> None:
     """Guaranteed daily evening dispatch separated cleanly by sport in exact order:
     ⚽ 축구(K리그·J리그·A리그·아챔) -> 🏀 농구(KBL·WKBL) -> 🏐 배구(V리그 남·여).
-    Weekdays 18:00~18:59 KST (1 hour before 19:00 games for final lineups & Proto odds drops) | Weekends 12:00~18:59 KST."""
+    Weekdays 16:00~19:59 KST (never missed even if GitHub Scheduled drifts) | Weekends 12:00~19:59 KST."""
     is_weekend = now_kst.weekday() >= 5
     hour = now_kst.hour
-    due = (is_weekend and 12 <= hour <= 18) or (not is_weekend and 18 <= hour <= 18)
+    due = (is_weekend and 12 <= hour <= 19) or (not is_weekend and 16 <= hour <= 19)
     if not due:
         return
 
