@@ -106,7 +106,7 @@ def already_sent_slot(history: list, date_str: str, slot: str) -> bool:
 # ==============================================================================
 SPORT_DAILY_CAPS = {
     "해외축구": 16,
-    "NBA": 15,
+    "NBA": 8,
     "NHL": 8,
     "국내": 6,
 }
@@ -2510,9 +2510,10 @@ def process_upcoming_domestic(now_kst: datetime.datetime, win_start: datetime.da
     """Guaranteed daily evening dispatch separated cleanly by sport in exact order:
     ⚽ 축구(K리그·J리그·A리그·아챔) -> 🏀 농구(KBL·WKBL) -> 🏐 배구(V리그 남·여).
     Weekdays 16:00~19:59 KST (never missed even if GitHub Scheduled drifts) | Weekends 12:00~19:59 KST."""
-    is_weekend = now_kst.weekday() >= 5
+    korean_holidays_mmdd = {"01-01", "03-01", "05-05", "06-06", "08-15", "10-03", "10-09", "12-25"}
+    is_weekend_or_holiday = now_kst.weekday() >= 5 or now_kst.strftime("%m-%d") in korean_holidays_mmdd
     hour = now_kst.hour
-    due = (is_weekend and 12 <= hour <= 19) or (not is_weekend and 16 <= hour <= 19)
+    due = (is_weekend_or_holiday and 12 <= hour <= 19) or (not is_weekend_or_holiday and 16 <= hour <= 19)
     if not due:
         return
 
