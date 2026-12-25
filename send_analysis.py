@@ -2682,7 +2682,7 @@ def main() -> None:
     # 경기 누락 원천 차단: GitHub Scheduled가 2~3시간 밀려도 절대 놓치지 않게 0분(킥오프 직전)~210분(3.5시간) 전으로 확대
     # (중복 방지 event_ids로 경기당 딱 1회만 발송!)
     win_start = now_kst
-    win_end = now_kst + datetime.timedelta(minutes=210)
+    win_end = now_kst + datetime.timedelta(minutes=360)
     print(f"[RUN] {now_kst.strftime('%Y-%m-%d %H:%M KST')} | window: {win_start.strftime('%H:%M')}~{win_end.strftime('%H:%M')}", flush=True)
 
     # 각 단계를 독립 try/except로 격리 -> 한 종목 API가 흔들려도 나머지 전 종목은 100% 정상 발송!
