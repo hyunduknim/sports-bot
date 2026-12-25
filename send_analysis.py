@@ -106,9 +106,9 @@ def already_sent_slot(history: list, date_str: str, slot: str) -> bool:
 # ==============================================================================
 SPORT_DAILY_CAPS = {
     "해외축구": 16,
-    "NBA": 8,
+    "NBA": 15,
     "NHL": 8,
-    "국내": 6,
+    "국내": 8,
 }
 
 
